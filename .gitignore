@@ -1,0 +1,21 @@
+# Virtual environment
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Secrets and local settings
+.env
+
+# Test cache
+.pytest_cache/
+
+# Local data (keep the folder, ignore its contents)
+data/*
+!data/.gitkeep
+
+# macOS and editor files
+.DS_Store
+.vscode/
+.idea/
