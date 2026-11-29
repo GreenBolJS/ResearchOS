@@ -70,3 +70,29 @@ def test_search_arxiv_strips_user_quotes(monkeypatch):
 def test_search_arxiv_rejects_unknown_sort():
     with pytest.raises(ValueError):
         search_arxiv("attention", sort="random")
+
+
+def test_build_query_phrase_mode():
+    assert (
+        arxiv_client.build_query("graph neural networks")
+        == 'ti:"graph neural networks" OR abs:"graph neural networks"'
+    )
+
+
+def test_build_query_all_words_mode_ands_words_and_drops_stopwords():
+    query = arxiv_client.build_query("theory of over-smoothing", match="all_words")
+    assert query == (
+        '(ti:"theory" OR abs:"theory") AND '
+        '(ti:"over-smoothing" OR abs:"over-smoothing")'
+    )
+
+
+def test_build_query_rejects_unknown_match_mode():
+    with pytest.raises(ValueError):
+        arxiv_client.build_query("x", match="fuzzy")
+
+
+def test_search_arxiv_passes_match_mode_to_request(monkeypatch):
+    captured = fake_arxiv(monkeypatch)
+    search_arxiv("graph networks", match="all_words")
+    assert " AND " in captured["params"]["search_query"]

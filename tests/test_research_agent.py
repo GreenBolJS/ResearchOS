@@ -29,7 +29,7 @@ def test_research_gathers_dedupes_and_cites(monkeypatch):
 
     searched = []
 
-    def fake_search(query, max_results):
+    def fake_search(query, max_results, match):
         searched.append(query)
         return [PAPER_A, PAPER_B] if query == "query one" else [PAPER_B, PAPER_C]
 
@@ -54,7 +54,7 @@ def test_research_with_no_papers_skips_answer_call(monkeypatch):
         return "- anything"
 
     monkeypatch.setattr(research_agent, "complete", fake_complete)
-    monkeypatch.setattr(research_agent, "search_arxiv", lambda query, max_results: [])
+    monkeypatch.setattr(research_agent, "search_arxiv", lambda query, max_results, match: [])
 
     answer, papers = research("q", "k", "m", delay=0)
     assert papers == []
@@ -85,7 +85,7 @@ def test_research_returns_plain_text_answer(monkeypatch):
 
     monkeypatch.setattr(research_agent, "complete", fake_complete)
     monkeypatch.setattr(
-        research_agent, "search_arxiv", lambda query, max_results: [PAPER_A]
+        research_agent, "search_arxiv", lambda query, max_results, match: [PAPER_A]
     )
     answer, _ = research("q", "k", "m", delay=0)
     assert answer == "Bold claim [1]."

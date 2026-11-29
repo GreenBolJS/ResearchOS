@@ -1,3 +1,4 @@
+import sys
 import re
 import time
 
@@ -10,19 +11,20 @@ MAX_QUERIES = 3
 QUERY_SYSTEM_PROMPT = (
     "You turn a research question into arXiv search phrases. Reply with 3 "
     "phrases, one per line, with no numbering, quotes, or explanation. "
-    "The search matches each phrase exactly in paper titles and abstracts, so: "
-    "keep each phrase to 2-5 words; include the core topic in EVERY phrase "
-    "(for example 'over-smoothing graph neural networks', never just "
+    "The search requires every word of a phrase to appear in a paper's title "
+    "or abstract, so: keep each phrase to 2-4 words; include the core topic "
+    "in EVERY phrase (for example 'oversmoothing graph neural', never just "
     "'residual connections'); make one phrase broad and the others more "
     "specific; and use spelling variants that authors use (for example "
-    "'oversmoothing GNN')."
+    "'over-smoothing GNN')."
 )
 
 ANSWER_SYSTEM_PROMPT = (
     "You are a research assistant. Answer the question in 150-250 words using "
     "ONLY the numbered sources provided. Rules: "
-    "(1) Cite a source like [1] or [2][3] only for a claim that the source's "
-    "text states directly. Never stretch a source to fit the question. "
+    "(1) Put the citation like [1] or [2][3] at the end of the exact sentence "
+    "it supports, and only for a claim that the source's text states "
+    "directly. Never stretch a source to fit the question. "
     "(2) If no source directly addresses part of the question, write 'The "
     "retrieved sources do not directly address this.' for that part. "
     "(3) Mention a source's scope when it matters, such as a different "
@@ -56,7 +58,10 @@ def gather_papers(
     for index, query in enumerate(queries):
         if index > 0:
             time.sleep(delay)  # be polite to arXiv
-        for paper in search_arxiv(query, max_results=results_per_query):
+        print(f"Searching arXiv for: {query}", file=sys.stderr)
+        for paper in search_arxiv(
+            query, max_results=results_per_query, match="all_words"
+        ):
             if paper.url not in seen_urls:
                 seen_urls.add(paper.url)
                 papers.append(paper)
