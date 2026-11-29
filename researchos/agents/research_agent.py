@@ -4,8 +4,9 @@ import time
 
 from researchos.agents.citations import (
     annotate_claims,
+    apply_evidence,
     extract_claims,
-    parse_verdicts,
+    parse_judgements,
     renumber_citations,
     summarize_verdicts,
 )
@@ -47,14 +48,19 @@ ANSWER_SYSTEM_PROMPT = (
 
 CHECK_SYSTEM_PROMPT = (
     "You are a strict citation checker. You receive numbered claims, each "
-    "ending with citations like [1], and the numbered sources. For each claim, "
-    "decide whether the cited sources' text directly states it. "
-    "SUPPORTED: stated directly. "
-    "PARTIAL: related, but part of the claim goes beyond what the sources say "
-    "(for example a different domain or a stronger conclusion). "
-    "UNSUPPORTED: not stated. "
+    "ending with citations like [1], and the numbered sources. For each claim "
+    "give three things. "
+    "VERDICT: SUPPORTED if the cited sources' text directly states the claim; "
+    "PARTIAL if related but part of the claim goes beyond the sources; "
+    "UNSUPPORTED if not stated. "
+    "SCOPE: NARROW if the source limits its result to a narrower setting than "
+    "the claim implies (for example one application domain such as "
+    "recommendation systems, one dataset, a purely theoretical model, or a "
+    "survey that describes intent without showing results); otherwise BROAD. "
+    "QUOTE: an exact phrase of 6 to 25 words copied character for character "
+    "from a cited source that supports the claim, or NONE if unsupported. "
     "Reply with exactly one line per claim in the form "
-    "'claim number|VERDICT|reason of at most 12 words'. No other text."
+    "'claim number|VERDICT|SCOPE|QUOTE'. No other text."
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
@@ -117,7 +123,7 @@ def check_claims(
     numbered = "\n".join(f"Claim {n}: {text}" for n, text in enumerate(claims, start=1))
     user_message = f"{numbered}\n\nSources:\n{format_sources(sources)}"
     reply = complete(CHECK_SYSTEM_PROMPT, user_message, api_key, model)
-    return parse_verdicts(reply)
+    return apply_evidence(claims, sources, parse_judgements(reply))
 
 
 def research(

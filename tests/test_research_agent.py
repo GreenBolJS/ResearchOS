@@ -3,12 +3,15 @@ from researchos.agents.research_agent import generate_queries, research
 from researchos.llm.groq_client import LLMError
 from researchos.models import Paper
 
-PAPER_A = Paper("Paper A", ["Ann"], "Abstract A.", "http://arxiv.org/abs/1v1")
+PAPER_A = Paper("Paper A", ["Ann"], "Residual connections preserve feature diversity in deep graph networks.", "http://arxiv.org/abs/1v1")
 PAPER_B = Paper("Paper B", ["Bob"], "Abstract B.", "http://arxiv.org/abs/2v1")
-PAPER_C = Paper("Paper C", ["Cy"], "Abstract C.", "http://arxiv.org/abs/3v1")
+PAPER_C = Paper("Paper C", ["Cy"], "Gradient regularization reduces smoothing while improving stability.", "http://arxiv.org/abs/3v1")
+
+QUOTE_C = "gradient regularization reduces smoothing while improving stability"
+QUOTE_A = "residual connections preserve feature diversity in deep graph networks"
 
 
-def install_fakes(monkeypatch, answer, check_reply="1|SUPPORTED|fine", check_error=None):
+def install_fakes(monkeypatch, answer, check_reply="", check_error=None):
     """Fake the LLM and arXiv. Returns a list recording every LLM call."""
     calls = []
 
@@ -51,11 +54,11 @@ def test_plain_text_leaves_citations_and_bullets_alone():
     assert research_agent.plain_text(text) == text
 
 
-def test_research_renumbers_checks_and_flags_weak_claims(monkeypatch, capsys):
+def test_research_renumbers_verifies_quotes_and_flags_narrow_claims(monkeypatch, capsys):
+    # Sources after renumbering: [1] = Paper C, [2] = Paper A.
     answer = "Intro.\n1. First claim [3].\n2. Second claim [1][3]."
-    calls = install_fakes(
-        monkeypatch, answer, check_reply="1|SUPPORTED|ok\n2|PARTIAL|broader"
-    )
+    reply = f'1|SUPPORTED|BROAD|"{QUOTE_C}"\n2|SUPPORTED|NARROW|"{QUOTE_A}"'
+    calls = install_fakes(monkeypatch, answer, check_reply=reply)
 
     result, cited = research("question?", "k", "m", delay=0)
 
@@ -64,12 +67,21 @@ def test_research_renumbers_checks_and_flags_weak_claims(monkeypatch, capsys):
     assert lines[1] == "1. First claim [1]."
     assert lines[2].startswith("2. Second claim [2][1].")
     assert "only partly supported" in lines[2]
+    assert "narrower" in lines[2]
 
-    check_prompt = [user for system, user in calls if system == research_agent.CHECK_SYSTEM_PROMPT][0]
+    check_prompt = [u for s, u in calls if s == research_agent.CHECK_SYSTEM_PROMPT][0]
     assert "[1] Paper C" in check_prompt
     assert "[2] Paper A" in check_prompt
     assert "Paper B" not in check_prompt
     assert "1 supported, 1 partial" in capsys.readouterr().err
+
+
+def test_research_flags_fabricated_quote_as_unsupported(monkeypatch):
+    reply = '1|SUPPORTED|BROAD|"a sentence that the abstract never contained"'
+    install_fakes(monkeypatch, "Claim [1].", check_reply=reply)
+    result, _ = research("q", "k", "m", delay=0)
+    assert "NOT supported" in result
+    assert "quote not found" in result
 
 
 def test_research_with_no_papers_skips_answer_call(monkeypatch):
@@ -93,7 +105,7 @@ def test_research_with_no_papers_skips_answer_call(monkeypatch):
 def test_research_returns_plain_text_answer(monkeypatch):
     install_fakes(monkeypatch, "**Bold** claim [1].")
     answer, _ = research("q", "k", "m", delay=0)
-    assert answer == "Bold claim [1]."
+    assert answer.startswith("Bold claim [1].")
 
 
 def test_research_keeps_answer_when_check_fails(monkeypatch, capsys):

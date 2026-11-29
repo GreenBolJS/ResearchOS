@@ -85,7 +85,7 @@ Run `python -m researchos.main --help` for all options.
 1. The LLM turns your question into three short arXiv search phrases.
 2. Each phrase is searched and the papers are deduplicated.
 3. The LLM answers using only the retrieved abstracts, as a short numbered list with citations like [1].
-4. Citations are renumbered in order of appearance, and a second LLM call checks each cited line against its source. Lines judged partly or not supported are flagged.
+4. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title or abstract.
 
 ## Limitations
 

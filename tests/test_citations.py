@@ -1,8 +1,12 @@
 from researchos.agents.citations import (
+    Judgement,
     annotate_claims,
+    apply_evidence,
     cited_numbers,
     extract_claims,
-    parse_verdicts,
+    normalize,
+    parse_judgements,
+    quote_in_text,
     renumber_citations,
     summarize_verdicts,
 )
@@ -11,6 +15,17 @@ from researchos.models import Paper
 
 def make_papers(count: int) -> list[Paper]:
     return [Paper(f"T{n}", ["Au"], "abstract", f"http://x/{n}") for n in range(1, count + 1)]
+
+
+ABSTRACT = (
+    "We propose residual connections and identity mapping within the "
+    "aggregation process for recommendation models."
+)
+SOURCES = [
+    Paper("Recsys GNN", ["A"], ABSTRACT, "http://x/1"),
+    Paper("Other", ["B"], "Completely different words appear here today.", "http://x/2"),
+]
+GOOD_QUOTE = "residual connections and identity mapping within the aggregation process"
 
 
 def test_cited_numbers_finds_sorted_unique_numbers():
@@ -42,13 +57,69 @@ def test_extract_claims_returns_only_cited_lines():
     assert extract_claims(answer) == ["1. First [1].", "3. Third [2]."]
 
 
-def test_parse_verdicts_reads_valid_lines_and_ignores_noise():
-    reply = "1|SUPPORTED|states it\n2 | partial | broader claim\nnoise here\n3|UNSUPPORTED"
-    assert parse_verdicts(reply) == {
-        1: ("SUPPORTED", "states it"),
-        2: ("PARTIAL", "broader claim"),
-        3: ("UNSUPPORTED", ""),
+def test_parse_judgements_reads_valid_lines_and_ignores_noise():
+    reply = (
+        '1|SUPPORTED|BROAD|"a quote here"\n'
+        "2 | partial | narrow | another quote\n"
+        "noise here\n"
+        "3|UNSUPPORTED|BROAD|NONE"
+    )
+    assert parse_judgements(reply) == {
+        1: Judgement("SUPPORTED", "BROAD", "a quote here"),
+        2: Judgement("PARTIAL", "NARROW", "another quote"),
+        3: Judgement("UNSUPPORTED", "BROAD", ""),
     }
+
+
+def test_quote_matching_ignores_case_dashes_and_whitespace():
+    text = "Alternating graph\u2011regularized  networks\nreduce over-smoothing."
+    assert quote_in_text("GRAPH-REGULARIZED networks reduce over-smoothing", text)
+    assert normalize("\u201cHi\u201d \u2013 there") == '"hi" - there'
+
+
+def test_quote_matching_supports_ellipsis_fragments():
+    text = "First part of the sentence, then a middle, and the final part here."
+    assert quote_in_text("First part of the sentence ... the final part here", text)
+    assert not quote_in_text("First part of the sentence ... invented ending words", text)
+
+
+def test_quote_too_short_is_rejected():
+    assert not quote_in_text("residual connections", ABSTRACT)
+
+
+def test_apply_evidence_accepts_verified_broad_support():
+    claims = ["1. Residual links help [1]."]
+    judgements = {1: Judgement("SUPPORTED", "BROAD", GOOD_QUOTE)}
+    assert apply_evidence(claims, SOURCES, judgements) == {1: ("SUPPORTED", "")}
+
+
+def test_apply_evidence_downgrades_narrow_scope_to_partial():
+    claims = ["1. Residual links help [1]."]
+    judgements = {1: Judgement("SUPPORTED", "NARROW", GOOD_QUOTE)}
+    verdict, reason = apply_evidence(claims, SOURCES, judgements)[1]
+    assert verdict == "PARTIAL"
+    assert "narrower" in reason
+
+
+def test_apply_evidence_rejects_fabricated_quote():
+    claims = ["1. Residual links help [1]."]
+    judgements = {1: Judgement("SUPPORTED", "BROAD", "this sentence was never in the abstract")}
+    assert apply_evidence(claims, SOURCES, judgements) == {
+        1: ("UNSUPPORTED", "quote not found in cited source")
+    }
+
+
+def test_apply_evidence_rejects_quote_from_uncited_source():
+    claims = ["1. Residual links help [2]."]  # cites source 2, quote is from source 1
+    judgements = {1: Judgement("SUPPORTED", "BROAD", GOOD_QUOTE)}
+    verdict, _ = apply_evidence(claims, SOURCES, judgements)[1]
+    assert verdict == "UNSUPPORTED"
+
+
+def test_apply_evidence_keeps_unsupported_and_skips_missing_judgements():
+    claims = ["1. A [1].", "2. B [1]."]
+    judgements = {1: Judgement("UNSUPPORTED", "BROAD", "")}
+    assert apply_evidence(claims, SOURCES, judgements) == {1: ("UNSUPPORTED", "")}
 
 
 def test_annotate_flags_only_weak_claims():
