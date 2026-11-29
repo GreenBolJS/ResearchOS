@@ -140,3 +140,39 @@ def test_research_warns_when_checker_reply_cannot_be_parsed(monkeypatch, capsys)
     err = capsys.readouterr().err
     assert "could not parse" in err
     assert "I think these look fine." in err
+
+
+SENTENCE = "the novel skip pathway halves oversmoothing error in deep graph networks"
+FULL_TEXT = "Intro filler text. " + SENTENCE + " with residual connections. " + "filler " * 300
+
+
+def test_research_full_text_adds_excerpts_and_verifies_quotes_from_them(monkeypatch):
+    reply = f'1|SUPPORTED|[1] "{SENTENCE}"'
+    calls = install_fakes(monkeypatch, "Claim [1].", check_reply=reply)
+    monkeypatch.setattr(research_agent, "download_pdf", lambda paper: "fake.pdf")
+    monkeypatch.setattr(research_agent, "extract_text", lambda path: FULL_TEXT)
+
+    result, _ = research(
+        "residual connections deep graph networks",
+        "k", "m", delay=0, show_evidence=True, full_text=True,
+    )
+
+    answer_prompt = [u for s, u in calls if s == research_agent.ANSWER_SYSTEM_PROMPT][0]
+    assert "Full-text excerpts:" in answer_prompt
+    assert SENTENCE in answer_prompt
+    assert f'evidence [1]: "{SENTENCE}"' in result
+
+
+def test_research_full_text_failure_falls_back_to_abstracts(monkeypatch, capsys):
+    install_fakes(monkeypatch, "Claim [1].", check_reply=f'1|SUPPORTED|[1] "{QUOTE_A}"')
+
+    def failing_download(paper):
+        raise OSError("offline")
+
+    monkeypatch.setattr(research_agent, "download_pdf", failing_download)
+    result, cited = research(
+        "residual connections deep graph networks", "k", "m", delay=0, full_text=True
+    )
+    assert result == "Claim [1]."
+    assert cited == [PAPER_A]
+    assert "full text unavailable" in capsys.readouterr().err

@@ -197,3 +197,15 @@ def test_parse_judgements_accepts_claim_prefix_bullets_and_bold():
 
 def test_parse_judgements_ignores_prose_lines():
     assert parse_judgements("Here is my analysis of the claims.") == {}
+
+
+def test_apply_evidence_accepts_quote_from_full_text_excerpt():
+    claims = ["1. Residual links help [1]."]
+    excerpt = "In section four we show that skip pathways cut smoothing error sharply."
+    judgements = {1: Judgement("SUPPORTED", {1: "skip pathways cut smoothing error sharply"})}
+    without = apply_evidence(claims, SOURCES, judgements)[1]
+    with_text = apply_evidence(
+        claims, SOURCES, judgements, extra_text={SOURCES[0].url: excerpt}
+    )[1]
+    assert without.verdict == "UNVERIFIED"
+    assert with_text.verdict == "SUPPORTED"

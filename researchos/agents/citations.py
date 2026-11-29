@@ -128,13 +128,17 @@ def quote_in_text(quote: str, text: str) -> bool:
 
 
 def apply_evidence(
-    claims: list[str], sources: list[Paper], judgements: dict[int, Judgement]
+    claims: list[str],
+    sources: list[Paper],
+    judgements: dict[int, Judgement],
+    extra_text: dict[str, str] | None = None,
 ) -> dict[int, Result]:
     """Turn raw judgements into final Results using code checks.
 
     Each cited source needs its own quote that really appears in that source's
     title or abstract. Claims the checker skipped are left out (unchecked).
     """
+    extra_text = extra_text or {}  # paper url -> full-text excerpts
     results: dict[int, Result] = {}
     for number, claim in enumerate(claims, start=1):
         judgement = judgements.get(number)
@@ -149,7 +153,8 @@ def apply_evidence(
         for source_number in (n for n in cited_numbers(claim) if 1 <= n <= len(sources)):
             source = sources[source_number - 1]
             quote = judgement.quotes.get(source_number, "")
-            if quote and quote_in_text(quote, f"{source.title} {source.abstract}"):
+            searchable = f"{source.title} {source.abstract} {extra_text.get(source.url, '')}"
+            if quote and quote_in_text(quote, searchable):
                 verified.append((source_number, quote))
             else:
                 missing.append(source_number)

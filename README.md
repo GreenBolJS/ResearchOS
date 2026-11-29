@@ -11,6 +11,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Download paper PDFs and extract their text
 - Summarize papers with an LLM (Groq)
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
+- Read keyword-selected passages from the top two papers with `--full-text`
 
 ## Setup
 
@@ -65,6 +66,10 @@ Ask a research question:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?"
 
+Read the top papers' full text as well, and show the verified quotes:
+
+    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence
+
 Run `python -m researchos.main --help` for all options.
 
 ## Project structure
@@ -73,7 +78,7 @@ Run `python -m researchos.main --help` for all options.
 - `researchos/config.py` - paths and settings loaded from `.env`
 - `researchos/models.py` - the `Paper` data model
 - `researchos/ingestion/` - arXiv search and PDF downloading
-- `researchos/processing/` - PDF text extraction and summarization
+- `researchos/processing/` - PDF text extraction, passage selection, and summarization
 - `researchos/llm/` - the Groq API client (the only code that talks to the LLM)
 - `researchos/agents/` - the research agent behind `--ask`
 - `researchos/storage/` - saving and loading papers as JSON
@@ -84,12 +89,15 @@ Run `python -m researchos.main --help` for all options.
 
 1. The LLM turns your question into three short arXiv search phrases.
 2. Each phrase is searched and the papers are deduplicated.
-3. The LLM answers using only the retrieved abstracts, as a short numbered list with citations like [1].
-4. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title or abstract.
+3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap.
+4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
+5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
+6. With `--show-evidence`, verified quotes are printed under each cited line.
 
 ## Limitations
 
-- `--ask` reads abstracts only, not full papers, so answers are shallow.
+- By default `--ask` reads abstracts only. `--full-text` adds three short excerpts from the top two papers, not the whole paper.
+- Full-text passages are selected by keyword overlap, so they can come from the introduction or related work rather than the method section.
 - LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
 - Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
 - Search matches exact phrases, so unusual wording can miss relevant papers.

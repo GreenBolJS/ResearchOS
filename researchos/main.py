@@ -130,9 +130,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --ask: print the verified supporting quote under each cited line",
     )
+    parser.add_argument(
+        "--full-text",
+        action="store_true",
+        help="with --ask: also read relevant passages from the top papers' full text",
+    )
     return parser
 
-def ask_command(question: str, show_evidence: bool = False) -> int:
+def ask_command(
+    question: str, show_evidence: bool = False, full_text: bool = False
+) -> int:
     """Answer a research question with a cited synthesis of arXiv papers."""
     if not (GROQ_API_KEY and GROQ_MODEL):
         print(
@@ -142,7 +149,8 @@ def ask_command(question: str, show_evidence: bool = False) -> int:
         return 1
     try:
         answer, papers = research(
-            question, GROQ_API_KEY, GROQ_MODEL, show_evidence=show_evidence
+            question, GROQ_API_KEY, GROQ_MODEL,
+            show_evidence=show_evidence, full_text=full_text,
         )
     except (LLMError, requests.RequestException) as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -159,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.ask:
-        return ask_command(args.ask, args.show_evidence)
+        return ask_command(args.ask, args.show_evidence, args.full_text)
 
     if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
         print(

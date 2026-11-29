@@ -1,6 +1,6 @@
 # ResearchOS: Project Context
 
-Last updated: 2026-11-30 (after Step 13). Use this file to resume work or to brief a new chat.
+Last updated: 2026-11-30 (after Step 14). Use this file to resume work or to brief a new chat.
 
 ## 1. About the project and the developer
 
@@ -35,11 +35,12 @@ ResearchOS/
 │   │   └── pdf_downloader.py    # PDF download with cache, atomic write, polite delay
 │   ├── processing/
 │   │   ├── pdf_text.py          # PDF -> text via pypdf
+│   │   ├── passages.py          # keyword-ranked full-text passages for --full-text
 │   │   └── summarizer.py        # LLM summary of one paper, cached
 │   ├── llm/
 │   │   └── groq_client.py       # the only code that talks to Groq: complete(), LLMError
 │   ├── agents/
-│   │   ├── research_agent.py    # --ask pipeline: plan, search, answer, check
+│   │   ├── research_agent.py    # --ask pipeline: plan, search, read, answer, check
 │   │   └── citations.py         # pure functions: renumber, quotes, verdicts
 │   └── storage/
 │       └── json_store.py        # save/load papers as JSON
@@ -62,15 +63,17 @@ Run as `python -m researchos.main ...`
 | `--summarize` | Groq summary per paper (full text truncated to 12,000 chars, else abstract), cached in `data/summaries/` |
 | `--ask "question"` | The research agent (see below) |
 | `--show-evidence` | With `--ask`: print verified quotes under each cited line |
+| `--full-text` | With `--ask`: read keyword-selected passages from the top 2 papers |
 
 ### How `--ask` works
 
 1. **Plan:** the LLM turns the question into 3 short search phrases, each including the core topic.
 2. **Gather:** each phrase is searched on arXiv with `match="all_words"` (every word must appear in title or abstract, any order). Results are deduplicated. A 3-second delay between searches.
-3. **Answer:** the LLM answers from the retrieved abstracts only: one intro sentence, 3-6 one-line numbered items, at most two citations per line, plain text, no concluding summary.
-4. **Renumber:** citations are renumbered 1, 2, 3... by first appearance, and only cited papers are kept.
-5. **Check:** a second LLM call gives, for each claim, a verdict and one exact quote per cited source. Code then verifies each quote appears in that source's title or abstract (case, dash and curly-quote normalization; minimum 4 words; `...` fragments allowed).
-6. **Annotate:** weak lines get a note. Progress and the check summary go to stderr.
+3. **Read (optional):** with `--full-text`, rank papers by keyword overlap with the question, download the top 2, extract their text, and keep 3 passages of ~800 characters each. Passages are ranked by keyword overlap and returned in document order; references are stripped first.
+4. **Answer:** the LLM answers from the retrieved abstracts and excerpts only: one intro sentence, 3-6 one-line numbered items, at most two citations per line, plain text, no concluding summary.
+5. **Renumber:** citations are renumbered 1, 2, 3... by first appearance, and only cited papers are kept.
+6. **Check:** a second LLM call gives, for each claim, a verdict and one exact quote per cited source. Code then verifies each quote appears in that source's title, abstract, or full-text excerpts (case, dash and curly-quote normalization; minimum 4 words; `...` fragments allowed).
+7. **Annotate:** weak lines get a note. Progress and the check summary go to stderr.
 
 ### Verdict rules (in `citations.py`, applied in order)
 
@@ -89,6 +92,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Cache expensive work:** PDFs, extracted text and summaries are reused. Delete a file to regenerate it.
 - **Verify, don't trust, LLM output:** `plain_text()` strips markdown, `cited_numbers()` inspects citations, quotes are string-matched in code.
 - **Failures should be diagnosable:** "could not verify" (the evidence check failed) is separate from "not supported" (the checker found no support).
+- **Read selectively:** full text is split into passages and ranked before it reaches the LLM, so prompts stay small.
 
 ## 6. Progress history
 
@@ -107,7 +111,8 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 | 10 | `citations.py`, renumbering, structured answers, LLM claim check | 69 |
 | 11 | Quote verification and scope question | 78 |
 | 12 | Per-citation quotes, UNVERIFIED verdict, 2-citation cap, `--show-evidence` | 83 |
-| 13 | Dropped SCOPE field (answer prompt names the domain); tolerant checker parsing; retry on Groq 429 | 88 |
+| 13 | Dropped SCOPE field, tolerant checker parsing, retry on Groq 429 | 88 |
+| 14 | Full-text excerpts for the top 2 papers, passage ranking, docs | 100 |
 
 ## 7. Known issues and lessons learned
 
@@ -119,16 +124,24 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Fake LLM replies in tests were too polite.** The real checker's format differed, and the check silently did nothing while 83 tests passed. `check_claims` now warns and prints the raw reply when nothing parses.
 - **Groq free tier caps tokens per minute (8,000 on the current model).** `complete()` waits 25s and retries twice on HTTP 429.
 - **Summaries** use only the first 12,000 characters, so conclusions may be missed.
-- **Abstracts only** in `--ask`, so answers are shallow.
+- **Abstracts only** by default in `--ask`, so answers are shallow; `--full-text` adds 3 excerpts from 2 papers.
+- **Full-text selection is keyword-based.** In the Step 14 run it read an analysis paper the answer never cited, and all displayed evidence quotes still came from abstracts. The heuristic does not distinguish method papers from analysis papers.
+- **The checker can be too harsh.** In Step 14 a supported claim was marked UNVERIFIED because the checker's quote was not verbatim. The rejected quote is not printed, so this is hard to diagnose.
+- **Scope leak in Step 14.** The answer presented Grug (a heterogeneous-GNN method) as general. The prompt's scope rule did not catch it.
+- **Wording overreach in Step 14.** The answer said DropNode discards "edges or nodes"; the abstract only says "part of a graph".
 - **Exact-phrase search** (direct CLI) can miss differently worded papers.
 - **Not yet confirmed:** the quality of PDF text extraction (Step 5 output was never reported), and the Step 12 mHC-GNN "could not verify" line (abstract not yet checked).
 
 ## 8. Open items
 
-1. Confirm this file and the README Limitations edit are committed and pushed.
-2. Decide the next step:
-   - **Full text for the top papers in `--ask`:** download and read the top 2-3 papers so answers go beyond abstracts. The quote checker then runs over longer text.
-3. Other candidates: smarter summaries (abstract + intro + conclusion), an interactive follow-up mode, per-run logging, a license for the README.
+1. Commit and push Step 14 (code + docs).
+2. Choose Step 15:
+   - **Evaluation set (recommended):** 10-20 questions with known-good sources, plus retrieval and citation metrics. This is the biggest gap and makes later changes measurable.
+   - **Smarter summaries:** abstract + intro + conclusion instead of the first 12,000 characters.
+   - **Interactive follow-up mode:** ask a follow-up without restarting the pipeline.
+   - **Per-run logging:** save the queries, retrieved papers, answer, and checker verdicts to a file.
+   - **License** for the README.
+3. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
 
 ## 9. Quick verification commands
 
@@ -136,5 +149,6 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 python -m pytest
 python -m pytest --collect-only -q | tail -3
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --show-evidence
+python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence
 git status
 ```

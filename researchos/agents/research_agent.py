@@ -2,6 +2,8 @@ import re
 import sys
 import time
 
+import requests
+
 from researchos.agents.citations import (
     Result,
     annotate_claims,
@@ -12,10 +14,16 @@ from researchos.agents.citations import (
     summarize_verdicts,
 )
 from researchos.ingestion.arxiv_client import search_arxiv
+from researchos.ingestion.pdf_downloader import download_pdf
 from researchos.llm.groq_client import LLMError, complete
 from researchos.models import Paper
+from researchos.processing.passages import best_passages, keyword_score, keywords
+from researchos.processing.pdf_text import extract_text
 
 MAX_QUERIES = 3
+FULL_TEXT_PAPERS = 2
+PASSAGES_PER_PAPER = 3
+PASSAGE_CHARS = 800
 
 QUERY_SYSTEM_PROMPT = (
     "You turn a research question into arXiv search phrases. Reply with 3 "
@@ -48,7 +56,9 @@ ANSWER_SYSTEM_PROMPT = (
     "'main' or 'best' methods are. "
     "(6) Output plain text only: no markdown, no asterisks, no bold, no "
     "headings. "
-    "(7) Never invent facts or citations."
+    "(7) Never invent facts or citations. "
+    "(8) A source may also list 'Full-text excerpts' after its abstract. "
+    "You may use them; the same rules apply."
 )
 
 CHECK_SYSTEM_PROMPT = (
@@ -63,6 +73,7 @@ CHECK_SYSTEM_PROMPT = (
     "claim, written as [n] \"phrase\", with entries separated by ' ; '. "
     "Leave out the entry for a cited source that does not support the claim. "
     "Write NONE if no source supports it. "
+    "A quote may come from a source's abstract or its full-text excerpts. "
     "Reply with exactly one line per claim in the form "
     "'claim number|VERDICT|QUOTES'. No other text."
 )
@@ -101,13 +112,15 @@ def gather_papers(
     return papers
 
 
-def format_sources(papers: list[Paper]) -> str:
+def format_sources(papers: list[Paper], excerpts: dict[str, str] | None = None) -> str:
+    excerpts = excerpts or {}
     blocks = []
     for number, paper in enumerate(papers, start=1):
         authors = ", ".join(paper.authors[:3])
-        blocks.append(
-            f"[{number}] {paper.title} ({authors})\nAbstract: {paper.abstract}"
-        )
+        block = f"[{number}] {paper.title} ({authors})\nAbstract: {paper.abstract}"
+        if paper.url in excerpts:
+            block += f"\nFull-text excerpts: {excerpts[paper.url]}"
+        blocks.append(block)
     return "\n\n".join(blocks)
 
 
@@ -117,15 +130,44 @@ def plain_text(text: str) -> str:
     return re.sub(r"\*(\S(?:[^*]*\S)?)\*", r"\1", text)
 
 
+def load_excerpts(papers: list[Paper], question: str) -> dict[str, str]:
+    """Read the full text of the most relevant papers; return url -> excerpts.
+
+    Papers whose PDF can't be fetched or read are skipped with a warning.
+    """
+    words = keywords(question)
+    ranked = sorted(
+        papers,
+        key=lambda p: keyword_score(f"{p.title} {p.abstract}", words),
+        reverse=True,
+    )
+    excerpts: dict[str, str] = {}
+    for paper in ranked[:FULL_TEXT_PAPERS]:
+        print(f"Reading full text: {paper.title[:70]}", file=sys.stderr)
+        try:
+            text = extract_text(download_pdf(paper))
+        except (requests.RequestException, ValueError, OSError) as error:
+            print(f"Warning: full text unavailable ({error})", file=sys.stderr)
+            continue
+        passages = best_passages(text, question, PASSAGES_PER_PAPER, PASSAGE_CHARS)
+        if passages:
+            excerpts[paper.url] = " [...] ".join(passages)
+    return excerpts
+
+
 def check_claims(
-    answer: str, sources: list[Paper], api_key: str, model: str
+    answer: str,
+    sources: list[Paper],
+    api_key: str,
+    model: str,
+    excerpts: dict[str, str] | None = None,
 ) -> dict[int, Result]:
     """Ask the LLM to verify each cited line, then verify its quotes in code."""
     claims = extract_claims(answer)
     if not claims:
         return {}
     numbered = "\n".join(f"Claim {n}: {text}" for n, text in enumerate(claims, start=1))
-    user_message = f"{numbered}\n\nSources:\n{format_sources(sources)}"
+    user_message = f"{numbered}\n\nSources:\n{format_sources(sources, excerpts)}"
     reply = complete(CHECK_SYSTEM_PROMPT, user_message, api_key, model)
     judgements = parse_judgements(reply)
     if not judgements:
@@ -134,7 +176,7 @@ def check_claims(
             + reply[:400],
             file=sys.stderr,
         )
-    return apply_evidence(claims, sources, judgements)
+    return apply_evidence(claims, sources, judgements, extra_text=excerpts)
 
 
 def research(
@@ -144,6 +186,7 @@ def research(
     results_per_query: int = 4,
     delay: float = 3.0,
     show_evidence: bool = False,
+    full_text: bool = False,
 ) -> tuple[str, list[Paper]]:
     """Plan, search, answer, then check. Returns (answer, papers actually cited)."""
     queries = generate_queries(question, api_key, model)
@@ -151,7 +194,10 @@ def research(
     if not papers:
         return NO_PAPERS_MESSAGE, []
 
-    user_message = f"Question: {question}\n\nSources:\n{format_sources(papers)}"
+    excerpts = load_excerpts(papers, question) if full_text else {}
+    user_message = (
+        f"Question: {question}\n\nSources:\n{format_sources(papers, excerpts)}"
+    )
     answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
     answer, cited = renumber_citations(answer, papers)
     print(f"Retrieved {len(papers)} papers; {len(cited)} cited.", file=sys.stderr)
@@ -159,7 +205,7 @@ def research(
         return answer, []
 
     try:
-        results = check_claims(answer, cited, api_key, model)
+        results = check_claims(answer, cited, api_key, model, excerpts)
     except LLMError as error:
         print(f"Warning: citation check skipped ({error})", file=sys.stderr)
         return answer, cited
