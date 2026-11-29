@@ -1,10 +1,13 @@
 import re
 import sys
 import time
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import requests
 
 from researchos.agents.citations import (
+    Judgement,
     Result,
     annotate_claims,
     apply_evidence,
@@ -19,6 +22,7 @@ from researchos.llm.groq_client import LLMError, complete
 from researchos.models import Paper
 from researchos.processing.passages import best_passages, keyword_score, keywords
 from researchos.processing.pdf_text import extract_text
+from researchos.storage.run_store import ResearchRun, save_run
 
 MAX_QUERIES = 3
 FULL_TEXT_PAPERS = 2
@@ -79,6 +83,15 @@ CHECK_SYSTEM_PROMPT = (
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
+
+
+@dataclass
+class CheckReport:
+    """The checker's raw reply plus the code-verified results."""
+
+    results: dict[int, Result]
+    reply: str = ""
+    judgements: dict[int, Judgement] = field(default_factory=dict)
 
 
 def generate_queries(question: str, api_key: str, model: str) -> list[str]:
@@ -161,11 +174,11 @@ def check_claims(
     api_key: str,
     model: str,
     excerpts: dict[str, str] | None = None,
-) -> dict[int, Result]:
+) -> CheckReport:
     """Ask the LLM to verify each cited line, then verify its quotes in code."""
     claims = extract_claims(answer)
     if not claims:
-        return {}
+        return CheckReport({})
     numbered = "\n".join(f"Claim {n}: {text}" for n, text in enumerate(claims, start=1))
     user_message = f"{numbered}\n\nSources:\n{format_sources(sources, excerpts)}"
     reply = complete(CHECK_SYSTEM_PROMPT, user_message, api_key, model)
@@ -176,7 +189,8 @@ def check_claims(
             + reply[:400],
             file=sys.stderr,
         )
-    return apply_evidence(claims, sources, judgements, extra_text=excerpts)
+    results = apply_evidence(claims, sources, judgements, extra_text=excerpts)
+    return CheckReport(results, reply, judgements)
 
 
 def research(
@@ -187,28 +201,53 @@ def research(
     delay: float = 3.0,
     show_evidence: bool = False,
     full_text: bool = False,
+    log_path: Path | None = None,
 ) -> tuple[str, list[Paper]]:
     """Plan, search, answer, then check. Returns (answer, papers actually cited)."""
-    queries = generate_queries(question, api_key, model)
-    papers = gather_papers(queries, results_per_query, delay)
-    if not papers:
-        return NO_PAPERS_MESSAGE, []
-
-    excerpts = load_excerpts(papers, question) if full_text else {}
-    user_message = (
-        f"Question: {question}\n\nSources:\n{format_sources(papers, excerpts)}"
-    )
-    answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
-    answer, cited = renumber_citations(answer, papers)
-    print(f"Retrieved {len(papers)} papers; {len(cited)} cited.", file=sys.stderr)
-    if not cited:
-        return answer, []
-
+    run = ResearchRun(question=question)
     try:
-        results = check_claims(answer, cited, api_key, model, excerpts)
-    except LLMError as error:
-        print(f"Warning: citation check skipped ({error})", file=sys.stderr)
-        return answer, cited
+        queries = generate_queries(question, api_key, model)
+        run.queries = queries
+        papers = gather_papers(queries, results_per_query, delay)
+        run.papers = papers
+        if not papers:
+            run.final_answer = NO_PAPERS_MESSAGE
+            return NO_PAPERS_MESSAGE, []
 
-    print(summarize_verdicts(len(extract_claims(answer)), results), file=sys.stderr)
-    return annotate_claims(answer, results, show_evidence), cited
+        excerpts = load_excerpts(papers, question) if full_text else {}
+        run.excerpts = excerpts
+        user_message = (
+            f"Question: {question}\n\nSources:\n{format_sources(papers, excerpts)}"
+        )
+        answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
+        run.answer = answer
+        answer, cited = renumber_citations(answer, papers)
+        run.cited = cited
+        print(f"Retrieved {len(papers)} papers; {len(cited)} cited.", file=sys.stderr)
+        if not cited:
+            run.final_answer = answer
+            return answer, []
+
+        try:
+            report = check_claims(answer, cited, api_key, model, excerpts)
+        except LLMError as error:
+            print(f"Warning: citation check skipped ({error})", file=sys.stderr)
+            run.final_answer = answer
+            return answer, cited
+
+        run.checker_reply = report.reply
+        run.judgements = report.judgements
+        run.results = report.results
+        print(
+            summarize_verdicts(len(extract_claims(answer)), report.results),
+            file=sys.stderr,
+        )
+        final = annotate_claims(answer, report.results, show_evidence)
+        run.final_answer = final
+        return final, cited
+    finally:
+        if log_path is not None:
+            try:
+                save_run(run, log_path)
+            except (OSError, TypeError, ValueError) as error:
+                print(f"Warning: could not write run log ({error})", file=sys.stderr)

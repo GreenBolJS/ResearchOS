@@ -240,3 +240,22 @@ def test_main_ask_passes_full_text_flag(monkeypatch):
     monkeypatch.setattr(cli, "research", fake_research)
     assert cli.main(["--ask", "q", "--full-text"]) == 0
     assert seen["full_text"] is True
+
+
+def test_main_ask_passes_log_path(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    log_path = tmp_path / "run.json"
+    seen = {}
+
+    def fake_research(
+        question, api_key, model, show_evidence, full_text, log_path=None
+    ):
+        seen["log_path"] = log_path
+        return "Nothing.", []
+
+    monkeypatch.setattr(cli, "research", fake_research)
+    monkeypatch.setattr(cli, "default_run_path", lambda question: log_path)
+    assert cli.main(["--ask", "q", "--log"]) == 0
+    assert seen["log_path"] == log_path
+    assert "Run log:" in capsys.readouterr().err

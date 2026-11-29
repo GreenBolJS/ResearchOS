@@ -13,6 +13,7 @@ from researchos.models import Paper
 from researchos.processing.pdf_text import extract_text_to_file
 from researchos.processing.summarizer import summarize_paper
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
+from researchos.storage.run_store import default_run_path
 from researchos.agents.research_agent import research
 
 ABSTRACT_PREVIEW_CHARS = 300
@@ -135,10 +136,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --ask: also read relevant passages from the top papers' full text",
     )
+    parser.add_argument(
+        "--log",
+        action="store_true",
+        help="with --ask: save the run details to data/runs/",
+    )
     return parser
 
+
 def ask_command(
-    question: str, show_evidence: bool = False, full_text: bool = False
+    question: str,
+    show_evidence: bool = False,
+    full_text: bool = False,
+    log: bool = False,
 ) -> int:
     """Answer a research question with a cited synthesis of arXiv papers."""
     if not (GROQ_API_KEY and GROQ_MODEL):
@@ -147,10 +157,15 @@ def ask_command(
             file=sys.stderr,
         )
         return 1
+    research_kwargs = {}
+    if log:
+        log_path = default_run_path(question)
+        print(f"Run log: {log_path}", file=sys.stderr)
+        research_kwargs["log_path"] = log_path
     try:
         answer, papers = research(
             question, GROQ_API_KEY, GROQ_MODEL,
-            show_evidence=show_evidence, full_text=full_text,
+            show_evidence=show_evidence, full_text=full_text, **research_kwargs,
         )
     except (LLMError, requests.RequestException) as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -167,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.ask:
-        return ask_command(args.ask, args.show_evidence, args.full_text)
+        return ask_command(args.ask, args.show_evidence, args.full_text, args.log)
 
     if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
         print(

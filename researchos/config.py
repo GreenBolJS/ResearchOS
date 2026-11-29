@@ -9,6 +9,7 @@ SEARCHES_DIR = DATA_DIR / "searches"
 PDFS_DIR = DATA_DIR / "pdfs"
 TEXT_DIR = DATA_DIR / "text"
 SUMMARIES_DIR = DATA_DIR / "summaries"
+RUNS_DIR = DATA_DIR / "runs"
 
 # Reads PROJECT_ROOT/.env (if it exists) into environment variables.
 load_dotenv(PROJECT_ROOT / ".env")

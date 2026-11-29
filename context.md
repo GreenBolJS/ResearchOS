@@ -1,6 +1,6 @@
 # ResearchOS: Project Context
 
-Last updated: 2026-11-30 (after Step 14). Use this file to resume work or to brief a new chat.
+Last updated: 2026-11-30 (after Step 15). Use this file to resume work or to brief a new chat.
 
 ## 1. About the project and the developer
 
@@ -43,9 +43,10 @@ ResearchOS/
 │   │   ├── research_agent.py    # --ask pipeline: plan, search, read, answer, check
 │   │   └── citations.py         # pure functions: renumber, quotes, verdicts
 │   └── storage/
-│       └── json_store.py        # save/load papers as JSON
+│       ├── json_store.py        # save/load papers as JSON
+│       └── run_store.py         # ResearchRun record + JSON run logs
 ├── tests/                       # no internet or API key needed; fixtures in tests/fixtures/
-├── data/                        # gitignored: searches/, pdfs/, text/, summaries/
+├── data/                        # gitignored: searches/, pdfs/, text/, summaries/, runs/
 ├── README.md, requirements.txt, .gitignore, .env.example
 ```
 
@@ -64,6 +65,7 @@ Run as `python -m researchos.main ...`
 | `--ask "question"` | The research agent (see below) |
 | `--show-evidence` | With `--ask`: print verified quotes under each cited line |
 | `--full-text` | With `--ask`: read keyword-selected passages from the top 2 papers |
+| `--log` | With `--ask`: save the run record to `data/runs/` as JSON |
 
 ### How `--ask` works
 
@@ -74,6 +76,7 @@ Run as `python -m researchos.main ...`
 5. **Renumber:** citations are renumbered 1, 2, 3... by first appearance, and only cited papers are kept.
 6. **Check:** a second LLM call gives, for each claim, a verdict and one exact quote per cited source. Code then verifies each quote appears in that source's title, abstract, or full-text excerpts (case, dash and curly-quote normalization; minimum 4 words; `...` fragments allowed).
 7. **Annotate:** weak lines get a note. Progress and the check summary go to stderr.
+8. **Log (optional):** with `--log`, save a `ResearchRun` JSON record to `data/runs/`: search phrases, retrieved papers, excerpts, raw answer, checker reply, parsed judgements, and final verdicts. The record is written even if the check fails.
 
 ### Verdict rules (in `citations.py`, applied in order)
 
@@ -93,6 +96,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Verify, don't trust, LLM output:** `plain_text()` strips markdown, `cited_numbers()` inspects citations, quotes are string-matched in code.
 - **Failures should be diagnosable:** "could not verify" (the evidence check failed) is separate from "not supported" (the checker found no support).
 - **Read selectively:** full text is split into passages and ranked before it reaches the LLM, so prompts stay small.
+- **Log the run:** save the queries, retrieved papers, checker reply, and verdicts so a bad result can be inspected after the terminal scrolls away.
 
 ## 6. Progress history
 
@@ -113,6 +117,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 | 12 | Per-citation quotes, UNVERIFIED verdict, 2-citation cap, `--show-evidence` | 83 |
 | 13 | Dropped SCOPE field, tolerant checker parsing, retry on Groq 429 | 88 |
 | 14 | Full-text excerpts for the top 2 papers, passage ranking, docs | 100 |
+| 15 | Per-run JSON logs (`--log`), checker reply/judgements, run store | 105 |
 
 ## 7. Known issues and lessons learned
 
@@ -126,7 +131,8 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Summaries** use only the first 12,000 characters, so conclusions may be missed.
 - **Abstracts only** by default in `--ask`, so answers are shallow; `--full-text` adds 3 excerpts from 2 papers.
 - **Full-text selection is keyword-based.** In the Step 14 run it read an analysis paper the answer never cited, and all displayed evidence quotes still came from abstracts. The heuristic does not distinguish method papers from analysis papers.
-- **The checker can be too harsh.** In Step 14 a supported claim was marked UNVERIFIED because the checker's quote was not verbatim. The rejected quote is not printed, so this is hard to diagnose.
+- **The checker can be too harsh.** In Step 14 a supported claim was marked UNVERIFIED because the checker's quote was not verbatim. The rejected quote is not printed in the terminal, but it is saved in the `--log` JSON.
+- **Step 15 logged run:** claim 1 cited [1][2], but the checker supplied a quote only for [2], and that quote was a paraphrase. The run log made both facts visible; the claim stayed UNVERIFIED.
 - **Scope leak in Step 14.** The answer presented Grug (a heterogeneous-GNN method) as general. The prompt's scope rule did not catch it.
 - **Wording overreach in Step 14.** The answer said DropNode discards "edges or nodes"; the abstract only says "part of a graph".
 - **Exact-phrase search** (direct CLI) can miss differently worded papers.
@@ -134,12 +140,11 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 
 ## 8. Open items
 
-1. Commit and push Step 14 (code + docs).
-2. Choose Step 15:
+1. Commit and push Step 15 (code + docs).
+2. Choose Step 16:
    - **Evaluation set (recommended):** 10-20 questions with known-good sources, plus retrieval and citation metrics. This is the biggest gap and makes later changes measurable.
    - **Smarter summaries:** abstract + intro + conclusion instead of the first 12,000 characters.
    - **Interactive follow-up mode:** ask a follow-up without restarting the pipeline.
-   - **Per-run logging:** save the queries, retrieved papers, answer, and checker verdicts to a file.
    - **License** for the README.
 3. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
 
@@ -150,5 +155,6 @@ python -m pytest
 python -m pytest --collect-only -q | tail -3
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --show-evidence
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence
+python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence --log
 git status
 ```

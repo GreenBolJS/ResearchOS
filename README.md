@@ -12,6 +12,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Summarize papers with an LLM (Groq)
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
 - Read keyword-selected passages from the top two papers with `--full-text`
+- Save a JSON record of each `--ask` run with `--log`
 
 ## Setup
 
@@ -70,6 +71,10 @@ Read the top papers' full text as well, and show the verified quotes:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence
 
+Save a JSON record of the run for debugging:
+
+    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence --log
+
 Run `python -m researchos.main --help` for all options.
 
 ## Project structure
@@ -81,7 +86,7 @@ Run `python -m researchos.main --help` for all options.
 - `researchos/processing/` - PDF text extraction, passage selection, and summarization
 - `researchos/llm/` - the Groq API client (the only code that talks to the LLM)
 - `researchos/agents/` - the research agent behind `--ask`
-- `researchos/storage/` - saving and loading papers as JSON
+- `researchos/storage/` - saving papers and run records as JSON
 - `tests/` - automated tests (no internet or API key needed)
 - `data/` - local downloads and outputs (not tracked by Git)
 
@@ -93,6 +98,7 @@ Run `python -m researchos.main --help` for all options.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
 5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
 6. With `--show-evidence`, verified quotes are printed under each cited line.
+7. With `--log`, the whole run is saved to `data/runs/` as JSON: search phrases, retrieved papers, full-text excerpts, raw answer, checker reply, parsed judgements, and final verdicts.
 
 ## Limitations
 
@@ -104,6 +110,7 @@ Run `python -m researchos.main --help` for all options.
 - PDF text extraction is imperfect, and scanned PDFs have no extractable text.
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
+- Run logs contain full abstracts and excerpts; review them before sharing.
 
 ## Running tests
 

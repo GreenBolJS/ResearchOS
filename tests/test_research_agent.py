@@ -1,3 +1,5 @@
+import json
+
 from researchos.agents import research_agent
 from researchos.agents.research_agent import generate_queries, research
 from researchos.llm.groq_client import LLMError
@@ -176,3 +178,41 @@ def test_research_full_text_failure_falls_back_to_abstracts(monkeypatch, capsys)
     assert result == "Claim [1]."
     assert cited == [PAPER_A]
     assert "full text unavailable" in capsys.readouterr().err
+
+
+def test_research_writes_run_log(monkeypatch, tmp_path):
+    reply = f'1|SUPPORTED|[1] "{QUOTE_A}"'
+    install_fakes(monkeypatch, "Claim [1].", check_reply=reply)
+    log_path = tmp_path / "run.json"
+
+    research("q", "k", "m", delay=0, log_path=log_path)
+
+    data = json.loads(log_path.read_text())
+    assert data["question"] == "q"
+    assert data["queries"] == ["query one", "query two"]
+    assert [paper["title"] for paper in data["papers"]] == [
+        "Paper A",
+        "Paper B",
+        "Paper C",
+    ]
+    assert [paper["title"] for paper in data["cited"]] == ["Paper A"]
+    assert data["answer"] == "Claim [1]."
+    assert data["final_answer"] == "Claim [1]."
+    assert data["checker_reply"] == reply
+    assert data["judgements"]["1"]["verdict"] == "SUPPORTED"
+    assert data["results"]["1"]["verdict"] == "SUPPORTED"
+    assert data["results"]["1"]["evidence"] == [[1, QUOTE_A]]
+    assert data["started_at"]
+
+
+def test_research_logs_run_when_check_fails(monkeypatch, tmp_path):
+    install_fakes(monkeypatch, "Claim [1].", check_error=LLMError("rate limited"))
+    log_path = tmp_path / "run.json"
+
+    research("q", "k", "m", delay=0, log_path=log_path)
+
+    data = json.loads(log_path.read_text())
+    assert data["question"] == "q"
+    assert data["final_answer"] == "Claim [1]."
+    assert data["checker_reply"] == ""
+    assert data["results"] == {}
