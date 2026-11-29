@@ -167,3 +167,23 @@ def test_main_continues_after_a_failed_summary(monkeypatch, capsys):
     assert len(calls) == 2
     assert "rate limited" in captured.err
     assert "Second summary." in captured.out
+
+
+def test_main_ask_prints_answer_and_sources(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    monkeypatch.setattr(
+        cli, "research", lambda question, api_key, model: ("Answer [1].", [make_paper()])
+    )
+    assert cli.main(["--ask", "what is attention?"]) == 0
+    output = capsys.readouterr().out
+    assert "Answer [1]." in output
+    assert "Sources:" in output
+    assert "http://arxiv.org/abs/1706.03762v7" in output
+
+
+def test_main_ask_requires_credentials(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "")
+    assert cli.main(["--ask", "what is attention?"]) == 1
+    assert "GROQ_API_KEY" in capsys.readouterr().err

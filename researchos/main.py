@@ -13,6 +13,7 @@ from researchos.models import Paper
 from researchos.processing.pdf_text import extract_text_to_file
 from researchos.processing.summarizer import summarize_paper
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
+from researchos.agents.research_agent import research
 
 ABSTRACT_PREVIEW_CHARS = 300
 MAX_AUTHORS_SHOWN = 3
@@ -118,12 +119,39 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="summarize each paper with Groq (needs GROQ_API_KEY and GROQ_MODEL in .env)",
     )
+    parser.add_argument(
+        "--ask",
+        metavar="QUESTION",
+        help="answer a research question using arXiv papers (needs Groq settings)",
+    )
     return parser
 
+def ask_command(question: str) -> int:
+    """Answer a research question with a cited synthesis of arXiv papers."""
+    if not (GROQ_API_KEY and GROQ_MODEL):
+        print(
+            "Error: set GROQ_API_KEY and GROQ_MODEL in your .env file to use --ask",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        answer, papers = research(question, GROQ_API_KEY, GROQ_MODEL)
+    except (LLMError, requests.RequestException) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    print(answer)
+    if papers:
+        print("\nSources:")
+        for number, paper in enumerate(papers, start=1):
+            print(f"[{number}] {paper.title}\n    {paper.url}")
+    return 0
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.ask:
+        return ask_command(args.ask)
 
     if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
         print(
