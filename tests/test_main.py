@@ -189,34 +189,26 @@ def test_main_ask_requires_credentials(monkeypatch, capsys):
     assert "GROQ_API_KEY" in capsys.readouterr().err
 
 
-def test_main_ask_lists_only_cited_sources(monkeypatch, capsys):
+def test_main_ask_numbers_sources_in_order(monkeypatch, capsys):
     monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
-    papers = [
-        make_paper(),
-        Paper("Other Paper", ["X"], "abs", "http://arxiv.org/abs/9v1"),
-        Paper("Third Paper", ["Y"], "abs", "http://arxiv.org/abs/8v1"),
-    ]
+    papers = [make_paper(), Paper("Other Paper", ["X"], "abs", "http://arxiv.org/abs/9v1")]
     monkeypatch.setattr(
-        cli, "research", lambda question, api_key, model: ("Claim [2].", papers)
+        cli, "research", lambda question, api_key, model: ("A [1]. B [2].", papers)
     )
     assert cli.main(["--ask", "anything"]) == 0
     output = capsys.readouterr().out
-    assert "Other Paper" in output
-    assert "Attention Is All You Need" not in output
-    assert "Third Paper" not in output
-    assert "2 other retrieved paper(s) not cited" in output
+    assert "[1] Attention Is All You Need" in output
+    assert "[2] Other Paper" in output
 
 
-def test_main_ask_shows_all_papers_when_none_cited(monkeypatch, capsys):
+def test_main_ask_without_sources_prints_no_source_list(monkeypatch, capsys):
     monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
     monkeypatch.setattr(
-        cli,
-        "research",
-        lambda question, api_key, model: ("No citations here.", [make_paper()]),
+        cli, "research", lambda question, api_key, model: ("Nothing found.", [])
     )
     assert cli.main(["--ask", "anything"]) == 0
     output = capsys.readouterr().out
-    assert "Retrieved papers (not cited):" in output
-    assert "Attention Is All You Need" in output
+    assert "Nothing found." in output
+    assert "Sources:" not in output

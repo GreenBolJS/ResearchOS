@@ -1,10 +1,33 @@
 from researchos.agents import research_agent
 from researchos.agents.research_agent import generate_queries, research
+from researchos.llm.groq_client import LLMError
 from researchos.models import Paper
 
 PAPER_A = Paper("Paper A", ["Ann"], "Abstract A.", "http://arxiv.org/abs/1v1")
 PAPER_B = Paper("Paper B", ["Bob"], "Abstract B.", "http://arxiv.org/abs/2v1")
 PAPER_C = Paper("Paper C", ["Cy"], "Abstract C.", "http://arxiv.org/abs/3v1")
+
+
+def install_fakes(monkeypatch, answer, check_reply="1|SUPPORTED|fine", check_error=None):
+    """Fake the LLM and arXiv. Returns a list recording every LLM call."""
+    calls = []
+
+    def fake_complete(system, user, api_key, model):
+        calls.append((system, user))
+        if system == research_agent.QUERY_SYSTEM_PROMPT:
+            return "- query one\n- query two"
+        if system == research_agent.ANSWER_SYSTEM_PROMPT:
+            return answer
+        if check_error:
+            raise check_error
+        return check_reply
+
+    def fake_search(query, max_results, match):
+        return [PAPER_A, PAPER_B] if query == "query one" else [PAPER_B, PAPER_C]
+
+    monkeypatch.setattr(research_agent, "complete", fake_complete)
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+    return calls
 
 
 def test_generate_queries_cleans_dedupes_and_limits(monkeypatch):
@@ -18,50 +41,6 @@ def test_generate_queries_falls_back_to_question(monkeypatch):
     assert generate_queries("my question", "k", "m") == ["my question"]
 
 
-def test_research_gathers_dedupes_and_cites(monkeypatch):
-    llm_calls = []
-
-    def fake_complete(system, user, api_key, model):
-        llm_calls.append((system, user))
-        if system == research_agent.QUERY_SYSTEM_PROMPT:
-            return "- query one\n- query two"
-        return "Answer [1][2]."
-
-    searched = []
-
-    def fake_search(query, max_results, match):
-        searched.append(query)
-        return [PAPER_A, PAPER_B] if query == "query one" else [PAPER_B, PAPER_C]
-
-    monkeypatch.setattr(research_agent, "complete", fake_complete)
-    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
-
-    answer, papers = research("question?", "k", "m", delay=0)
-
-    assert searched == ["query one", "query two"]
-    assert papers == [PAPER_A, PAPER_B, PAPER_C]
-    assert answer == "Answer [1][2]."
-    answer_prompt = llm_calls[1][1]
-    assert "Question: question?" in answer_prompt
-    assert "[3] Paper C" in answer_prompt
-
-
-def test_research_with_no_papers_skips_answer_call(monkeypatch):
-    calls = []
-
-    def fake_complete(system, user, api_key, model):
-        calls.append(system)
-        return "- anything"
-
-    monkeypatch.setattr(research_agent, "complete", fake_complete)
-    monkeypatch.setattr(research_agent, "search_arxiv", lambda query, max_results, match: [])
-
-    answer, papers = research("q", "k", "m", delay=0)
-    assert papers == []
-    assert answer == research_agent.NO_PAPERS_MESSAGE
-    assert len(calls) == 1
-
-
 def test_plain_text_strips_bold_and_italic():
     text = "1. **Restrict steps** - a *finite* number [1]."
     assert research_agent.plain_text(text) == "1. Restrict steps - a finite number [1]."
@@ -72,20 +51,62 @@ def test_plain_text_leaves_citations_and_bullets_alone():
     assert research_agent.plain_text(text) == text
 
 
-def test_cited_numbers_finds_sorted_unique_numbers():
-    answer = "A [1][3] and B [2, 1], plus C [10]."
-    assert research_agent.cited_numbers(answer) == [1, 2, 3, 10]
+def test_research_renumbers_checks_and_flags_weak_claims(monkeypatch, capsys):
+    answer = "Intro.\n1. First claim [3].\n2. Second claim [1][3]."
+    calls = install_fakes(
+        monkeypatch, answer, check_reply="1|SUPPORTED|ok\n2|PARTIAL|broader"
+    )
+
+    result, cited = research("question?", "k", "m", delay=0)
+
+    assert cited == [PAPER_C, PAPER_A]
+    lines = result.splitlines()
+    assert lines[1] == "1. First claim [1]."
+    assert lines[2].startswith("2. Second claim [2][1].")
+    assert "only partly supported" in lines[2]
+
+    check_prompt = [user for system, user in calls if system == research_agent.CHECK_SYSTEM_PROMPT][0]
+    assert "[1] Paper C" in check_prompt
+    assert "[2] Paper A" in check_prompt
+    assert "Paper B" not in check_prompt
+    assert "1 supported, 1 partial" in capsys.readouterr().err
 
 
-def test_research_returns_plain_text_answer(monkeypatch):
+def test_research_with_no_papers_skips_answer_call(monkeypatch):
+    calls = []
+
     def fake_complete(system, user, api_key, model):
-        if system == research_agent.QUERY_SYSTEM_PROMPT:
-            return "- topic phrase"
-        return "**Bold** claim [1]."
+        calls.append(system)
+        return "- anything"
 
     monkeypatch.setattr(research_agent, "complete", fake_complete)
     monkeypatch.setattr(
-        research_agent, "search_arxiv", lambda query, max_results, match: [PAPER_A]
+        research_agent, "search_arxiv", lambda query, max_results, match: []
     )
+
+    answer, papers = research("q", "k", "m", delay=0)
+    assert papers == []
+    assert answer == research_agent.NO_PAPERS_MESSAGE
+    assert len(calls) == 1
+
+
+def test_research_returns_plain_text_answer(monkeypatch):
+    install_fakes(monkeypatch, "**Bold** claim [1].")
     answer, _ = research("q", "k", "m", delay=0)
     assert answer == "Bold claim [1]."
+
+
+def test_research_keeps_answer_when_check_fails(monkeypatch, capsys):
+    install_fakes(monkeypatch, "Claim [1].", check_error=LLMError("rate limited"))
+    answer, cited = research("q", "k", "m", delay=0)
+    assert answer == "Claim [1]."
+    assert cited == [PAPER_A]
+    assert "citation check skipped" in capsys.readouterr().err
+
+
+def test_research_without_citations_skips_check(monkeypatch):
+    calls = install_fakes(monkeypatch, "No citations here.")
+    answer, cited = research("q", "k", "m", delay=0)
+    assert answer == "No citations here."
+    assert cited == []
+    assert len(calls) == 2  # plan + answer, no check

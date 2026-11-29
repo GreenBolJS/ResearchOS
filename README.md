@@ -84,8 +84,8 @@ Run `python -m researchos.main --help` for all options.
 
 1. The LLM turns your question into three short arXiv search phrases.
 2. Each phrase is searched and the papers are deduplicated.
-3. The LLM answers using only the retrieved abstracts, citing them as [1], [2], and so on.
-4. Only the sources actually cited are listed.
+3. The LLM answers using only the retrieved abstracts, as a short numbered list with citations like [1].
+4. Citations are renumbered in order of appearance, and a second LLM call checks each cited line against its source. Lines judged partly or not supported are flagged.
 
 ## Limitations
 
@@ -94,6 +94,7 @@ Run `python -m researchos.main --help` for all options.
 - Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
 - Search matches exact phrases, so unusual wording can miss relevant papers.
 - PDF text extraction is imperfect, and scanned PDFs have no extractable text.
+- The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 
 ## Running tests
 

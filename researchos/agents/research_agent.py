@@ -1,9 +1,16 @@
-import sys
 import re
+import sys
 import time
 
+from researchos.agents.citations import (
+    annotate_claims,
+    extract_claims,
+    parse_verdicts,
+    renumber_citations,
+    summarize_verdicts,
+)
 from researchos.ingestion.arxiv_client import search_arxiv
-from researchos.llm.groq_client import complete
+from researchos.llm.groq_client import LLMError, complete
 from researchos.models import Paper
 
 MAX_QUERIES = 3
@@ -20,18 +27,34 @@ QUERY_SYSTEM_PROMPT = (
 )
 
 ANSWER_SYSTEM_PROMPT = (
-    "You are a research assistant. Answer the question in 150-250 words using "
+    "You are a research assistant. Answer the question in 120-220 words using "
     "ONLY the numbered sources provided. Rules: "
-    "(1) Put the citation like [1] or [2][3] at the end of the exact sentence "
-    "it supports, and only for a claim that the source's text states "
+    "(1) Format: one short opening sentence with no citation, then 3 to 6 "
+    "numbered items ('1.', '2.', ...). Each item is ONE line: it names one "
+    "approach and ends with the citation(s) for it, like [1] or [2][3]. "
+    "(2) Cite a source only for a claim that the source's text states "
     "directly. Never stretch a source to fit the question. "
-    "(2) If no source directly addresses part of the question, write 'The "
-    "retrieved sources do not directly address this.' for that part. "
-    "(3) Mention a source's scope when it matters, such as a different "
+    "(3) If no source directly addresses part of the question, add one final "
+    "line: 'The retrieved sources do not directly address X.' naming X. "
+    "(4) Mention a source's scope when it matters, such as a different "
     "application domain or a purely theoretical setting. "
-    "(4) Output plain text only: no markdown, no asterisks, no bold, no "
-    "headings. For lists, use lines starting with '1.', '2.'. "
-    "(5) Never invent facts or citations."
+    "(5) Do not write a concluding summary, and do not claim to know what the "
+    "'main' or 'best' methods are. "
+    "(6) Output plain text only: no markdown, no asterisks, no bold, no "
+    "headings. "
+    "(7) Never invent facts or citations."
+)
+
+CHECK_SYSTEM_PROMPT = (
+    "You are a strict citation checker. You receive numbered claims, each "
+    "ending with citations like [1], and the numbered sources. For each claim, "
+    "decide whether the cited sources' text directly states it. "
+    "SUPPORTED: stated directly. "
+    "PARTIAL: related, but part of the claim goes beyond what the sources say "
+    "(for example a different domain or a stronger conclusion). "
+    "UNSUPPORTED: not stated. "
+    "Reply with exactly one line per claim in the form "
+    "'claim number|VERDICT|reason of at most 12 words'. No other text."
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
@@ -84,12 +107,17 @@ def plain_text(text: str) -> str:
     return re.sub(r"\*(\S(?:[^*]*\S)?)\*", r"\1", text)
 
 
-def cited_numbers(answer: str) -> list[int]:
-    """Return the sorted, unique source numbers cited like [1], [2][3] or [1, 2]."""
-    numbers: set[int] = set()
-    for group in re.findall(r"\[([\d,\s]+)\]", answer):
-        numbers.update(int(part) for part in group.split(",") if part.strip().isdigit())
-    return sorted(numbers)
+def check_claims(
+    answer: str, sources: list[Paper], api_key: str, model: str
+) -> dict[int, tuple[str, str]]:
+    """Ask the LLM to verify each cited line against the sources it cites."""
+    claims = extract_claims(answer)
+    if not claims:
+        return {}
+    numbered = "\n".join(f"Claim {n}: {text}" for n, text in enumerate(claims, start=1))
+    user_message = f"{numbered}\n\nSources:\n{format_sources(sources)}"
+    reply = complete(CHECK_SYSTEM_PROMPT, user_message, api_key, model)
+    return parse_verdicts(reply)
 
 
 def research(
@@ -99,12 +127,24 @@ def research(
     results_per_query: int = 4,
     delay: float = 3.0,
 ) -> tuple[str, list[Paper]]:
-    """Plan searches, gather papers, and return (cited answer, papers used)."""
+    """Plan, search, answer, then check. Returns (answer, papers actually cited)."""
     queries = generate_queries(question, api_key, model)
     papers = gather_papers(queries, results_per_query, delay)
     if not papers:
         return NO_PAPERS_MESSAGE, []
 
     user_message = f"Question: {question}\n\nSources:\n{format_sources(papers)}"
-    answer = complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model)
-    return plain_text(answer), papers
+    answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
+    answer, cited = renumber_citations(answer, papers)
+    print(f"Retrieved {len(papers)} papers; {len(cited)} cited.", file=sys.stderr)
+    if not cited:
+        return answer, []
+
+    try:
+        verdicts = check_claims(answer, cited, api_key, model)
+    except LLMError as error:
+        print(f"Warning: citation check skipped ({error})", file=sys.stderr)
+        return answer, cited
+
+    print(summarize_verdicts(len(extract_claims(answer)), verdicts), file=sys.stderr)
+    return annotate_claims(answer, verdicts), cited
