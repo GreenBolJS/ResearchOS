@@ -1,7 +1,12 @@
+import sys
+import time
+
 import requests
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 REQUEST_TIMEOUT_SECONDS = 60
+RATE_LIMIT_RETRIES = 2
+RATE_LIMIT_WAIT_SECONDS = 25
 
 
 class LLMError(Exception):
@@ -9,7 +14,11 @@ class LLMError(Exception):
 
 
 def complete(system: str, user: str, api_key: str, model: str) -> str:
-    """Send a system + user message to Groq and return the reply text."""
+    """Send a system + user message to Groq and return the reply text.
+
+    On HTTP 429 (rate limit) it waits and retries a couple of times, since
+    free-tier limits reset every minute.
+    """
     payload = {
         "model": model,
         "messages": [
@@ -20,12 +29,22 @@ def complete(system: str, user: str, api_key: str, model: str) -> str:
     }
     headers = {"Authorization": f"Bearer {api_key}"}
 
-    try:
-        response = requests.post(
-            GROQ_URL, headers=headers, json=payload, timeout=REQUEST_TIMEOUT_SECONDS
-        )
-    except requests.RequestException as error:
-        raise LLMError(f"could not reach Groq ({error})") from error
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            response = requests.post(
+                GROQ_URL, headers=headers, json=payload, timeout=REQUEST_TIMEOUT_SECONDS
+            )
+        except requests.RequestException as error:
+            raise LLMError(f"could not reach Groq ({error})") from error
+
+        if response.status_code == 429 and attempt < RATE_LIMIT_RETRIES:
+            print(
+                f"Rate limited by Groq; waiting {RATE_LIMIT_WAIT_SECONDS}s and retrying...",
+                file=sys.stderr,
+            )
+            time.sleep(RATE_LIMIT_WAIT_SECONDS)
+            continue
+        break
 
     if response.status_code != 200:
         hint = " (rate limit: wait a bit and retry)" if response.status_code == 429 else ""

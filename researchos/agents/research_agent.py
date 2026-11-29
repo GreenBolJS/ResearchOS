@@ -39,8 +39,11 @@ ANSWER_SYSTEM_PROMPT = (
     "does not count. Never stretch a source to fit the question. "
     "(3) If no source directly addresses part of the question, add one final "
     "line: 'The retrieved sources do not directly address X.' naming X. "
-    "(4) Mention a source's scope when it matters, such as a different "
-    "application domain or a purely theoretical setting. "
+    "(4) When a source's result is limited to a specific setting (an "
+    "application domain such as recommendation systems or text "
+    "classification, one dataset, or a purely theoretical model), say so in "
+    "the item itself, for example 'in recommendation models'. Never present "
+    "a setting-specific result as a general one. "
     "(5) Do not write a concluding summary, and do not claim to know what the "
     "'main' or 'best' methods are. "
     "(6) Output plain text only: no markdown, no asterisks, no bold, no "
@@ -51,21 +54,17 @@ ANSWER_SYSTEM_PROMPT = (
 CHECK_SYSTEM_PROMPT = (
     "You are a strict citation checker. You receive numbered claims, each "
     "ending with citations like [1], and the numbered sources. For each claim "
-    "give three things. "
+    "give two things. "
     "VERDICT: SUPPORTED if the cited sources' text directly states the claim; "
     "PARTIAL if related but part of the claim goes beyond the sources; "
     "UNSUPPORTED if not stated. "
-    "SCOPE: NARROW if the source limits its result to a narrower setting than "
-    "the claim implies (for example one application domain such as "
-    "recommendation systems, one dataset, a purely theoretical model, or a "
-    "survey that describes intent without showing results); otherwise BROAD. "
     "QUOTES: for EACH source the claim cites, one exact phrase of 6 to 25 "
     "words copied character for character from that source that supports the "
     "claim, written as [n] \"phrase\", with entries separated by ' ; '. "
     "Leave out the entry for a cited source that does not support the claim. "
     "Write NONE if no source supports it. "
     "Reply with exactly one line per claim in the form "
-    "'claim number|VERDICT|SCOPE|QUOTES'. No other text."
+    "'claim number|VERDICT|QUOTES'. No other text."
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
@@ -128,7 +127,14 @@ def check_claims(
     numbered = "\n".join(f"Claim {n}: {text}" for n, text in enumerate(claims, start=1))
     user_message = f"{numbered}\n\nSources:\n{format_sources(sources)}"
     reply = complete(CHECK_SYSTEM_PROMPT, user_message, api_key, model)
-    return apply_evidence(claims, sources, parse_judgements(reply))
+    judgements = parse_judgements(reply)
+    if not judgements:
+        print(
+            "Warning: could not parse the checker's reply. Start of reply:\n"
+            + reply[:400],
+            file=sys.stderr,
+        )
+    return apply_evidence(claims, sources, judgements)
 
 
 def research(

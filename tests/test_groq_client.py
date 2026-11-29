@@ -21,6 +21,11 @@ def good_body(content="  A summary.  "):
     return {"choices": [{"message": {"content": content}}]}
 
 
+@pytest.fixture(autouse=True)
+def no_real_sleep(monkeypatch):
+    monkeypatch.setattr(groq_client.time, "sleep", lambda seconds: None)
+
+
 def test_complete_returns_reply_and_sends_expected_request(monkeypatch):
     captured = {}
 
@@ -42,10 +47,30 @@ def test_complete_raises_on_http_error(monkeypatch):
     monkeypatch.setattr(
         groq_client.requests,
         "post",
-        lambda *a, **k: FakeResponse(status_code=429, text="slow down"),
+        lambda *a, **k: FakeResponse(status_code=500, text="server broke"),
     )
+    with pytest.raises(LLMError, match="500"):
+        complete("s", "u", "k", "m")
+
+
+def test_complete_retries_after_rate_limit_then_succeeds(monkeypatch, capsys):
+    replies = [FakeResponse(status_code=429, text="slow down"), FakeResponse(body=good_body("ok"))]
+    monkeypatch.setattr(groq_client.requests, "post", lambda *a, **k: replies.pop(0))
+    assert complete("s", "u", "k", "m") == "ok"
+    assert "Rate limited" in capsys.readouterr().err
+
+
+def test_complete_gives_up_after_repeated_rate_limits(monkeypatch):
+    calls = []
+
+    def always_429(*args, **kwargs):
+        calls.append(1)
+        return FakeResponse(status_code=429, text="slow down")
+
+    monkeypatch.setattr(groq_client.requests, "post", always_429)
     with pytest.raises(LLMError, match="429"):
         complete("s", "u", "k", "m")
+    assert len(calls) == groq_client.RATE_LIMIT_RETRIES + 1
 
 
 def test_complete_raises_on_network_error(monkeypatch):

@@ -132,3 +132,11 @@ def test_research_without_citations_skips_check(monkeypatch):
     assert answer == "No citations here."
     assert cited == []
     assert len(calls) == 2  # plan + answer, no check
+
+
+def test_research_warns_when_checker_reply_cannot_be_parsed(monkeypatch, capsys):
+    install_fakes(monkeypatch, "Claim [1].", check_reply="I think these look fine.")
+    research("q", "k", "m", delay=0)
+    err = capsys.readouterr().err
+    assert "could not parse" in err
+    assert "I think these look fine." in err

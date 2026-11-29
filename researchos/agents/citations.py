@@ -6,8 +6,7 @@ from researchos.models import Paper
 MIN_QUOTE_WORDS = 4
 CITATION_GROUP = re.compile(r"\[([\d,\s]+)\]")
 JUDGEMENT_LINE = re.compile(
-    r"^\s*(\d+)\s*\|\s*(SUPPORTED|PARTIAL|UNSUPPORTED)\s*\|\s*(BROAD|NARROW)"
-    r"\s*(?:\|\s*(.*?))?\s*$",
+    r"^\W*(?:claim\s*)?(\d+)\**\s*[|:]\s*\**(SUPPORTED|PARTIAL|UNSUPPORTED)\**\s*(?:\|\s*(.*?))?\s*$",
     re.IGNORECASE,
 )
 QUOTE_CHARS = "\"'\u201c\u201d\u2018\u2019"
@@ -29,7 +28,6 @@ class Judgement(NamedTuple):
     """What the checker said about one claim, before code verifies it."""
 
     verdict: str
-    scope: str
     quotes: dict  # cited source number -> quote the checker gave for it
 
 
@@ -99,15 +97,13 @@ def parse_quotes(text: str) -> dict[int, str]:
 
 
 def parse_judgements(reply: str) -> dict[int, Judgement]:
-    """Parse lines like '2|SUPPORTED|NARROW|[1] "quote"' into Judgements."""
+    """Parse lines like '2|SUPPORTED|[1] "quote"' into Judgements."""
     judgements: dict[int, Judgement] = {}
     for line in reply.splitlines():
         match = JUDGEMENT_LINE.match(line)
         if match:
             judgements[int(match.group(1))] = Judgement(
-                match.group(2).upper(),
-                match.group(3).upper(),
-                parse_quotes(match.group(4) or ""),
+                match.group(2).upper(), parse_quotes(match.group(3) or "")
             )
     return judgements
 
@@ -166,10 +162,6 @@ def apply_evidence(
         elif missing:
             labels = ", ".join(f"[{n}]" for n in missing)
             results[number] = Result("PARTIAL", f"no verified quote for {labels}", evidence)
-        elif judgement.verdict == "SUPPORTED" and judgement.scope == "NARROW":
-            results[number] = Result(
-                "PARTIAL", "source limits this to a narrower setting", evidence
-            )
         else:
             results[number] = Result(judgement.verdict, "", evidence)
     return results

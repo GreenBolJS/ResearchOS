@@ -75,15 +75,15 @@ def test_parse_quotes_none_or_empty_gives_no_quotes():
 
 def test_parse_judgements_reads_valid_lines_and_ignores_noise():
     reply = (
-        '1|SUPPORTED|BROAD|[1] "a quote here" ; [2] "another quote"\n'
-        "2 | partial | narrow | [1] plain quote\n"
+        '1|SUPPORTED|[1] "a quote here" ; [2] "another quote"\n'
+        "2 | partial | [1] plain quote\n"
         "noise here\n"
-        "3|UNSUPPORTED|BROAD|NONE"
+        "3|UNSUPPORTED|NONE"
     )
     assert parse_judgements(reply) == {
-        1: Judgement("SUPPORTED", "BROAD", {1: "a quote here", 2: "another quote"}),
-        2: Judgement("PARTIAL", "NARROW", {1: "plain quote"}),
-        3: Judgement("UNSUPPORTED", "BROAD", {}),
+        1: Judgement("SUPPORTED", {1: "a quote here", 2: "another quote"}),
+        2: Judgement("PARTIAL", {1: "plain quote"}),
+        3: Judgement("UNSUPPORTED", {}),
     }
 
 
@@ -105,23 +105,22 @@ def test_quote_too_short_is_rejected():
 
 def test_apply_evidence_accepts_when_every_citation_has_a_verified_quote():
     claims = ["1. Residual links and regularization help [1][2]."]
-    judgements = {1: Judgement("SUPPORTED", "BROAD", {1: QUOTE_1, 2: QUOTE_2})}
+    judgements = {1: Judgement("SUPPORTED", {1: QUOTE_1, 2: QUOTE_2})}
     result = apply_evidence(claims, SOURCES, judgements)[1]
     assert result.verdict == "SUPPORTED"
     assert result.evidence == ((1, QUOTE_1), (2, QUOTE_2))
 
 
-def test_apply_evidence_downgrades_narrow_scope_to_partial():
+def test_apply_evidence_keeps_checkers_partial_verdict():
     claims = ["1. Residual links help [1]."]
-    judgements = {1: Judgement("SUPPORTED", "NARROW", {1: QUOTE_1})}
+    judgements = {1: Judgement("PARTIAL", {1: QUOTE_1})}
     result = apply_evidence(claims, SOURCES, judgements)[1]
     assert result.verdict == "PARTIAL"
-    assert "narrower" in result.reason
 
 
 def test_apply_evidence_unverified_when_quote_is_fabricated():
     claims = ["1. Residual links help [1]."]
-    judgements = {1: Judgement("SUPPORTED", "BROAD", {1: "this was never in the abstract"})}
+    judgements = {1: Judgement("SUPPORTED", {1: "this was never in the abstract"})}
     result = apply_evidence(claims, SOURCES, judgements)[1]
     assert result.verdict == "UNVERIFIED"
     assert result.evidence == ()
@@ -129,7 +128,7 @@ def test_apply_evidence_unverified_when_quote_is_fabricated():
 
 def test_apply_evidence_partial_when_one_citation_lacks_a_verified_quote():
     claims = ["1. Both approaches help [1][2]."]
-    judgements = {1: Judgement("SUPPORTED", "BROAD", {1: QUOTE_1})}  # nothing for [2]
+    judgements = {1: Judgement("SUPPORTED", {1: QUOTE_1})}  # nothing for [2]
     result = apply_evidence(claims, SOURCES, judgements)[1]
     assert result.verdict == "PARTIAL"
     assert result.reason == "no verified quote for [2]"
@@ -138,13 +137,13 @@ def test_apply_evidence_partial_when_one_citation_lacks_a_verified_quote():
 
 def test_apply_evidence_rejects_quote_filed_under_the_wrong_source():
     claims = ["1. Regularization helps [2]."]
-    judgements = {1: Judgement("SUPPORTED", "BROAD", {2: QUOTE_1})}  # QUOTE_1 is from source 1
+    judgements = {1: Judgement("SUPPORTED", {2: QUOTE_1})}  # QUOTE_1 is from source 1
     assert apply_evidence(claims, SOURCES, judgements)[1].verdict == "UNVERIFIED"
 
 
 def test_apply_evidence_keeps_unsupported_and_skips_missing_judgements():
     claims = ["1. A [1].", "2. B [1]."]
-    judgements = {1: Judgement("UNSUPPORTED", "BROAD", {})}
+    judgements = {1: Judgement("UNSUPPORTED", {})}
     results = apply_evidence(claims, SOURCES, judgements)
     assert list(results) == [1]
     assert results[1].verdict == "UNSUPPORTED"
@@ -182,3 +181,19 @@ def test_summarize_verdicts_counts_every_category():
     assert summarize_verdicts(5, results) == (
         "Citation check: 1 supported, 1 partial, 1 unverified, 1 unsupported, 1 unchecked."
     )
+
+
+def test_parse_judgements_accepts_claim_prefix_bullets_and_bold():
+    reply = (
+        'Claim 1|SUPPORTED|[1] "quote one here"\n'
+        '- 2: **PARTIAL** | [1] "quote two here"\n'
+        '**3**|UNSUPPORTED|NONE'
+    )
+    parsed = parse_judgements(reply)
+    assert parsed[1] == Judgement("SUPPORTED", {1: "quote one here"})
+    assert parsed[2] == Judgement("PARTIAL", {1: "quote two here"})
+    assert parsed[3] == Judgement("UNSUPPORTED", {})
+
+
+def test_parse_judgements_ignores_prose_lines():
+    assert parse_judgements("Here is my analysis of the claims.") == {}
