@@ -7,6 +7,12 @@ from researchos.models import Paper
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ATOM = "{http://www.w3.org/2005/Atom}"
 
+# Friendly names -> arXiv's sortBy values
+SORT_OPTIONS = {
+    "relevance": "relevance",
+    "newest": "submittedDate",
+}
+
 
 def _clean(text: str) -> str:
     """Collapse all runs of whitespace (including newlines) into single spaces."""
@@ -29,12 +35,20 @@ def parse_arxiv_response(xml_text: str) -> list[Paper]:
     return papers
 
 
-def search_arxiv(query: str, max_results: int = 5) -> list[Paper]:
-    """Search arXiv for papers matching the query."""
+def search_arxiv(
+    query: str, max_results: int = 5, sort: str = "relevance"
+) -> list[Paper]:
+    """Search arXiv for papers containing the exact phrase in the query."""
+    if sort not in SORT_OPTIONS:
+        raise ValueError(f"Unknown sort '{sort}'. Choose from: {', '.join(SORT_OPTIONS)}")
+
+    phrase = query.replace('"', "")
     params = {
-        "search_query": f"all:{query}",
+        "search_query": f'all:"{phrase}"',
         "start": 0,
         "max_results": max_results,
+        "sortBy": SORT_OPTIONS[sort],
+        "sortOrder": "descending",
     }
     response = requests.get(ARXIV_API_URL, params=params, timeout=10)
     response.raise_for_status()

@@ -1,14 +1,34 @@
 from pathlib import Path
 
+import pytest
+
 from researchos.ingestion import arxiv_client
 from researchos.ingestion.arxiv_client import parse_arxiv_response, search_arxiv
 
 SAMPLE_XML = (Path(__file__).parent / "fixtures" / "arxiv_sample.xml").read_text()
 
 
+def fake_arxiv(monkeypatch) -> dict:
+    """Replace requests.get with a fake; return a dict that records the request."""
+    captured = {}
+
+    class FakeResponse:
+        text = SAMPLE_XML
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(url, params, timeout):
+        captured["url"] = url
+        captured["params"] = params
+        return FakeResponse()
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    return captured
+
+
 def test_parse_returns_all_entries():
-    papers = parse_arxiv_response(SAMPLE_XML)
-    assert len(papers) == 2
+    assert len(parse_arxiv_response(SAMPLE_XML)) == 2
 
 
 def test_parse_extracts_fields_and_cleans_whitespace():
@@ -26,23 +46,27 @@ def test_parse_empty_feed_returns_empty_list():
 
 
 def test_search_arxiv_sends_expected_request(monkeypatch):
-    captured = {}
-
-    class FakeResponse:
-        text = SAMPLE_XML
-
-        def raise_for_status(self):
-            pass
-
-    def fake_get(url, params, timeout):
-        captured["url"] = url
-        captured["params"] = params
-        return FakeResponse()
-
-    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
-
+    captured = fake_arxiv(monkeypatch)
     papers = search_arxiv("attention", max_results=2)
-
-    assert captured["params"]["search_query"] == "all:attention"
+    assert captured["params"]["search_query"] == 'all:"attention"'
     assert captured["params"]["max_results"] == 2
+    assert captured["params"]["sortBy"] == "relevance"
     assert len(papers) == 2
+
+
+def test_search_arxiv_newest_sorts_by_submitted_date(monkeypatch):
+    captured = fake_arxiv(monkeypatch)
+    search_arxiv("attention", sort="newest")
+    assert captured["params"]["sortBy"] == "submittedDate"
+    assert captured["params"]["sortOrder"] == "descending"
+
+
+def test_search_arxiv_strips_user_quotes(monkeypatch):
+    captured = fake_arxiv(monkeypatch)
+    search_arxiv('say "hi"')
+    assert captured["params"]["search_query"] == 'all:"say hi"'
+
+
+def test_search_arxiv_rejects_unknown_sort():
+    with pytest.raises(ValueError):
+        search_arxiv("attention", sort="random")
