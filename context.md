@@ -1,0 +1,140 @@
+# ResearchOS: Project Context
+
+Last updated: 2026-11-30 (after Step 13). Use this file to resume work or to brief a new chat.
+
+## 1. About the project and the developer
+
+- **ResearchOS** is an autonomous academic research assistant, built from the command line.
+- The developer is a beginner in software engineering who knows basic Python and is learning professional practices.
+- **Working agreements:**
+  - Small steps, exact macOS terminal commands, a short explanation of each concept as it appears.
+  - Wait for the developer to run commands and report results before continuing.
+  - No unnecessary dependencies or abstractions.
+  - The developer wants to move faster now. Steps may combine two features.
+  - Prefer full-file replacements (`cat > file << 'EOF'`) over hand edits. Stale hand edits caused failing tests in Step 8.
+- **LLM provider:** Groq (free tier). The model name is chosen by the developer and lives only in `.env`.
+
+## 2. Environment
+
+- macOS, Python 3.14.5, VS Code, zsh, virtual environment in `venv/`.
+- Project path: `~/ResearchOS`. Remote: GitHub, branch `main`.
+- Activate with `cd ~/ResearchOS && source venv/bin/activate`.
+- `.env` (never committed) holds `GROQ_API_KEY` and `GROQ_MODEL`. `.env.example` is the template.
+- `requirements.txt`: `python-dotenv`, `pytest`, `requests`, `pypdf`.
+
+## 3. Directory structure and responsibilities
+
+```
+ResearchOS/
+├── researchos/
+│   ├── main.py                  # CLI (argparse), output formatting, wiring
+│   ├── config.py                # paths + env settings (GROQ_API_KEY, GROQ_MODEL)
+│   ├── models.py                # Paper (frozen dataclass: title, authors, abstract, url)
+│   ├── ingestion/
+│   │   ├── arxiv_client.py      # arXiv API search, build_query, XML parsing
+│   │   └── pdf_downloader.py    # PDF download with cache, atomic write, polite delay
+│   ├── processing/
+│   │   ├── pdf_text.py          # PDF -> text via pypdf
+│   │   └── summarizer.py        # LLM summary of one paper, cached
+│   ├── llm/
+│   │   └── groq_client.py       # the only code that talks to Groq: complete(), LLMError
+│   ├── agents/
+│   │   ├── research_agent.py    # --ask pipeline: plan, search, answer, check
+│   │   └── citations.py         # pure functions: renumber, quotes, verdicts
+│   └── storage/
+│       └── json_store.py        # save/load papers as JSON
+├── tests/                       # no internet or API key needed; fixtures in tests/fixtures/
+├── data/                        # gitignored: searches/, pdfs/, text/, summaries/
+├── README.md, requirements.txt, .gitignore, .env.example
+```
+
+## 4. Features and CLI usage
+
+Run as `python -m researchos.main ...`
+
+| Command | What it does |
+|---|---|
+| `"graph neural networks"` | Exact-phrase search over arXiv titles and abstracts |
+| `--max-results N`, `--sort relevance\|newest` | Control result count and order |
+| `--save` / `--load FILE` | Save results to `data/searches/` as JSON, or reload them |
+| `--download` | Save PDFs to `data/pdfs/` |
+| `--extract` | Download if needed, then extract text to `data/text/` |
+| `--summarize` | Groq summary per paper (full text truncated to 12,000 chars, else abstract), cached in `data/summaries/` |
+| `--ask "question"` | The research agent (see below) |
+| `--show-evidence` | With `--ask`: print verified quotes under each cited line |
+
+### How `--ask` works
+
+1. **Plan:** the LLM turns the question into 3 short search phrases, each including the core topic.
+2. **Gather:** each phrase is searched on arXiv with `match="all_words"` (every word must appear in title or abstract, any order). Results are deduplicated. A 3-second delay between searches.
+3. **Answer:** the LLM answers from the retrieved abstracts only: one intro sentence, 3-6 one-line numbered items, at most two citations per line, plain text, no concluding summary.
+4. **Renumber:** citations are renumbered 1, 2, 3... by first appearance, and only cited papers are kept.
+5. **Check:** a second LLM call gives, for each claim, a verdict and one exact quote per cited source. Code then verifies each quote appears in that source's title or abstract (case, dash and curly-quote normalization; minimum 4 words; `...` fragments allowed).
+6. **Annotate:** weak lines get a note. Progress and the check summary go to stderr.
+
+### Verdict rules (in `citations.py`, applied in order)
+
+1. Checker says UNSUPPORTED -> UNSUPPORTED.
+2. No cited source has a verified quote -> UNVERIFIED ("could not verify").
+3. Some cited sources lack a verified quote -> PARTIAL ("no verified quote for [n]").
+4. Otherwise the checker's verdict stands.
+
+Graceful degradation: if the check call fails, the answer is still shown with a warning.
+
+## 5. Design principles used so far
+
+- **Separate pure logic from I/O.** Parsers, formatters and `citations.py` do no network work, so they are easy to test.
+- **One module owns each external dependency.** `groq_client.py` for the LLM, `json_store.py` for the storage format, `pdf_text.py` for pypdf.
+- **Tests never touch the network.** They use `monkeypatch` fakes, `tmp_path`, `capsys`, and a small XML fixture. A tiny valid PDF is built in memory.
+- **Cache expensive work:** PDFs, extracted text and summaries are reused. Delete a file to regenerate it.
+- **Verify, don't trust, LLM output:** `plain_text()` strips markdown, `cited_numbers()` inspects citations, quotes are string-matched in code.
+- **Failures should be diagnosable:** "could not verify" (the evidence check failed) is separate from "not supported" (the checker found no support).
+
+## 6. Progress history
+
+| Step | What was done | Tests after |
+|---|---|---|
+| Setup | Structure, venv, requirements, .gitignore, README, Git and GitHub | 1 |
+| 1 | `Paper` model | 3 |
+| 2 | arXiv client with parse/fetch split | 7 |
+| 3 | CLI with argparse | 11 |
+| 4 | Phrase queries, `--sort`, JSON storage, `--save/--load` | 21 |
+| 5 | PDF download and text extraction | 33 |
+| 6 | Groq client and `--summarize` | 43 |
+| 7 | `--ask` agent | 49 |
+| 8 | `ti:`/`abs:` search, cited-only sources, plain text, README rewrite | 55 |
+| 9 | `all_words` matching for the agent, citation-at-end-of-sentence rule | 59 |
+| 10 | `citations.py`, renumbering, structured answers, LLM claim check | 69 |
+| 11 | Quote verification and scope question | 78 |
+| 12 | Per-citation quotes, UNVERIFIED verdict, 2-citation cap, `--show-evidence` | 83 |
+| 13 | Dropped SCOPE field (answer prompt names the domain); tolerant checker parsing; retry on Groq 429 | 88 |
+
+## 7. Known issues and lessons learned
+
+- **Test counts:** the assistant miscounted several times. Always verify with `python -m pytest --collect-only -q | tail -3`.
+- **Citation failures observed:** a real paper attached to a claim it does not support (graph attention paper cited for over-smoothing); an AGNN citation attached to a residual-connections claim; claims stretched beyond a paper's domain.
+- **The checker is an LLM**, so it is not independent of the writer. Errors went both ways: too lenient (multi-citation lines) and too harsh (non-verbatim quotes).
+- **Scope flag removed in Step 13.** The model-judged NARROW label was noisy (4 of 6 lines flagged in Step 12) and inconsistent. The answer prompt now names the domain in the item itself instead.
+- **Quote check limits:** code proves a quote exists, not that it proves the claim. In the Step 13 run, 3 of 5 "supported" lines had a quote covering only part of the claim.
+- **Fake LLM replies in tests were too polite.** The real checker's format differed, and the check silently did nothing while 83 tests passed. `check_claims` now warns and prints the raw reply when nothing parses.
+- **Groq free tier caps tokens per minute (8,000 on the current model).** `complete()` waits 25s and retries twice on HTTP 429.
+- **Summaries** use only the first 12,000 characters, so conclusions may be missed.
+- **Abstracts only** in `--ask`, so answers are shallow.
+- **Exact-phrase search** (direct CLI) can miss differently worded papers.
+- **Not yet confirmed:** the quality of PDF text extraction (Step 5 output was never reported), and the Step 12 mHC-GNN "could not verify" line (abstract not yet checked).
+
+## 8. Open items
+
+1. Confirm this file and the README Limitations edit are committed and pushed.
+2. Decide the next step:
+   - **Full text for the top papers in `--ask`:** download and read the top 2-3 papers so answers go beyond abstracts. The quote checker then runs over longer text.
+3. Other candidates: smarter summaries (abstract + intro + conclusion), an interactive follow-up mode, per-run logging, a license for the README.
+
+## 9. Quick verification commands
+
+```bash
+python -m pytest
+python -m pytest --collect-only -q | tail -3
+python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --show-evidence
+git status
+```

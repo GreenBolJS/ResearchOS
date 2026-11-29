@@ -95,6 +95,7 @@ Run `python -m researchos.main --help` for all options.
 - Search matches exact phrases, so unusual wording can miss relevant papers.
 - PDF text extraction is imperfect, and scanned PDFs have no extractable text.
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
+- A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
 
 ## Running tests
 
