@@ -5,15 +5,22 @@ from pathlib import Path
 
 import requests
 
+from researchos.config import GROQ_API_KEY, GROQ_MODEL
 from researchos.ingestion.arxiv_client import SORT_OPTIONS, search_arxiv
 from researchos.ingestion.pdf_downloader import download_pdf
+from researchos.llm.groq_client import LLMError
 from researchos.models import Paper
 from researchos.processing.pdf_text import extract_text_to_file
+from researchos.processing.summarizer import summarize_paper
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
 
 ABSTRACT_PREVIEW_CHARS = 300
 MAX_AUTHORS_SHOWN = 3
 TITLE_PREVIEW_CHARS = 60
+
+
+def short_title(paper: Paper) -> str:
+    return textwrap.shorten(paper.title, width=TITLE_PREVIEW_CHARS, placeholder="...")
 
 
 def format_paper(index: int, paper: Paper) -> str:
@@ -36,8 +43,7 @@ def fetch_papers(papers: list[Paper], extract: bool) -> int:
     """Download each paper's PDF (and optionally extract text). Return failure count."""
     failures = 0
     for index, paper in enumerate(papers, start=1):
-        title = textwrap.shorten(paper.title, width=TITLE_PREVIEW_CHARS, placeholder="...")
-        print(f"[{index}/{len(papers)}] {title}")
+        print(f"[{index}/{len(papers)}] {short_title(paper)}")
         try:
             pdf_path = download_pdf(paper)
             print(f"    PDF:  {pdf_path}")
@@ -45,6 +51,21 @@ def fetch_papers(papers: list[Paper], extract: bool) -> int:
                 text_path = extract_text_to_file(pdf_path)
                 print(f"    Text: {text_path}")
         except (requests.RequestException, ValueError, OSError) as error:
+            print(f"    Error: {error}", file=sys.stderr)
+            failures += 1
+    return failures
+
+
+def summarize_papers(papers: list[Paper]) -> int:
+    """Print an AI summary for each paper. Return failure count."""
+    failures = 0
+    for index, paper in enumerate(papers, start=1):
+        print(f"[{index}/{len(papers)}] Summary: {short_title(paper)}")
+        try:
+            summary = summarize_paper(paper, GROQ_API_KEY, GROQ_MODEL)
+            print(textwrap.indent(summary, "    "))
+            print()
+        except (LLMError, OSError) as error:
             print(f"    Error: {error}", file=sys.stderr)
             failures += 1
     return failures
@@ -92,12 +113,24 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="extract each paper's text into data/text/ (downloads PDFs if needed)",
     )
+    parser.add_argument(
+        "--summarize",
+        action="store_true",
+        help="summarize each paper with Groq (needs GROQ_API_KEY and GROQ_MODEL in .env)",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
+        print(
+            "Error: set GROQ_API_KEY and GROQ_MODEL in your .env file to use --summarize",
+            file=sys.stderr,
+        )
+        return 1
 
     if args.load:
         try:
@@ -128,11 +161,15 @@ def main(argv: list[str] | None = None) -> int:
         save_papers(papers, path)
         print(f"Saved {len(papers)} papers to {path}")
 
+    failures = 0
     if args.download or args.extract:
-        failures = fetch_papers(papers, extract=args.extract)
-        if failures:
-            print(f"{failures} paper(s) failed.", file=sys.stderr)
-            return 1
+        failures += fetch_papers(papers, extract=args.extract)
+    if args.summarize:
+        failures += summarize_papers(papers)
+
+    if failures:
+        print(f"{failures} step(s) failed.", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -1,0 +1,65 @@
+import pytest
+import requests
+
+from researchos.llm import groq_client
+from researchos.llm.groq_client import LLMError, complete
+
+
+class FakeResponse:
+    def __init__(self, status_code=200, body=None, text=""):
+        self.status_code = status_code
+        self._body = body
+        self.text = text
+
+    def json(self):
+        if self._body is None:
+            raise ValueError("no json")
+        return self._body
+
+
+def good_body(content="  A summary.  "):
+    return {"choices": [{"message": {"content": content}}]}
+
+
+def test_complete_returns_reply_and_sends_expected_request(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers, json, timeout):
+        captured.update(url=url, headers=headers, json=json)
+        return FakeResponse(body=good_body())
+
+    monkeypatch.setattr(groq_client.requests, "post", fake_post)
+    reply = complete("sys prompt", "user text", api_key="k123", model="some-model")
+
+    assert reply == "A summary."
+    assert captured["headers"]["Authorization"] == "Bearer k123"
+    assert captured["json"]["model"] == "some-model"
+    assert captured["json"]["messages"][0] == {"role": "system", "content": "sys prompt"}
+    assert captured["json"]["messages"][1] == {"role": "user", "content": "user text"}
+
+
+def test_complete_raises_on_http_error(monkeypatch):
+    monkeypatch.setattr(
+        groq_client.requests,
+        "post",
+        lambda *a, **k: FakeResponse(status_code=429, text="slow down"),
+    )
+    with pytest.raises(LLMError, match="429"):
+        complete("s", "u", "k", "m")
+
+
+def test_complete_raises_on_network_error(monkeypatch):
+    def failing_post(*args, **kwargs):
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(groq_client.requests, "post", failing_post)
+    with pytest.raises(LLMError, match="could not reach"):
+        complete("s", "u", "k", "m")
+
+
+def test_complete_raises_on_unexpected_response(monkeypatch):
+    monkeypatch.setattr(
+        groq_client.requests, "post", lambda *a, **k: FakeResponse(body={"oops": 1})
+    )
+    with pytest.raises(LLMError, match="unexpected"):
+        complete("s", "u", "k", "m")

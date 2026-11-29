@@ -123,3 +123,47 @@ def test_main_continues_after_a_failed_download(monkeypatch, capsys, tmp_path):
     assert cli.main(["attention", "--download"]) == 1
     assert len(calls) == 2
     assert "network down" in capsys.readouterr().err
+
+
+def test_main_summarize_prints_summary(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    monkeypatch.setattr(
+        cli, "search_arxiv", lambda query, max_results, sort: [make_paper()]
+    )
+    monkeypatch.setattr(
+        cli, "summarize_paper", lambda paper, api_key, model: "A short summary."
+    )
+    assert cli.main(["attention", "--summarize"]) == 0
+    assert "A short summary." in capsys.readouterr().out
+
+
+def test_main_summarize_requires_credentials(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "")
+    assert cli.main(["attention", "--summarize"]) == 1
+    assert "GROQ_API_KEY" in capsys.readouterr().err
+
+
+def test_main_continues_after_a_failed_summary(monkeypatch, capsys):
+    from researchos.llm.groq_client import LLMError
+
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    monkeypatch.setattr(
+        cli, "search_arxiv", lambda query, max_results, sort: [make_paper(), make_paper()]
+    )
+    calls = []
+
+    def flaky_summary(paper, api_key, model):
+        calls.append(paper)
+        if len(calls) == 1:
+            raise LLMError("rate limited")
+        return "Second summary."
+
+    monkeypatch.setattr(cli, "summarize_paper", flaky_summary)
+    assert cli.main(["attention", "--summarize"]) == 1
+    captured = capsys.readouterr()
+    assert len(calls) == 2
+    assert "rate limited" in captured.err
+    assert "Second summary." in captured.out
