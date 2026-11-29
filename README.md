@@ -13,6 +13,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
 - Read keyword-selected passages from the top two papers with `--full-text`
 - Save a JSON record of each `--ask` run with `--log`
+- Measure retrieval and citation quality on a small golden question set
 
 ## Setup
 
@@ -86,7 +87,9 @@ Run `python -m researchos.main --help` for all options.
 - `researchos/processing/` - PDF text extraction, passage selection, and summarization
 - `researchos/llm/` - the Groq API client (the only code that talks to the LLM)
 - `researchos/agents/` - the research agent behind `--ask`
+- `researchos/evaluation.py` - golden-set evaluation command
 - `researchos/storage/` - saving papers and run records as JSON
+- `eval/` - golden questions with expected arXiv papers
 - `tests/` - automated tests (no internet or API key needed)
 - `data/` - local downloads and outputs (not tracked by Git)
 
@@ -100,6 +103,20 @@ Run `python -m researchos.main --help` for all options.
 6. With `--show-evidence`, verified quotes are printed under each cited line.
 7. With `--log`, the whole run is saved to `data/runs/` as JSON: search phrases, retrieved papers, full-text excerpts, raw answer, checker reply, parsed judgements, and final verdicts.
 
+## Evaluation
+
+`eval/questions.json` holds a small golden set: a question, the arXiv IDs of papers that should be relevant, and an optional note. Retrieval-only mode is fast and needs one LLM call per question:
+
+    python -m researchos.evaluate
+
+Run the full answer and citation check (slower, more API calls):
+
+    python -m researchos.evaluate --answers --limit 3
+
+The report shows, per question, how many expected papers were retrieved (recall) and which are missing. With `--answers`, it also shows the checker's supported/partial/unverified/unsupported counts from the run log.
+
+Baseline on 2026-11-30 (10 questions, retrieval only): 6/9 questions hit at least one expected paper, mean recall 0.52, one arXiv timeout. Query wording causes large run-to-run variance.
+
 ## Limitations
 
 - By default `--ask` reads abstracts only. `--full-text` adds three short excerpts from the top two papers, not the whole paper.
@@ -111,6 +128,7 @@ Run `python -m researchos.main --help` for all options.
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
 - Run logs contain full abstracts and excerpts; review them before sharing.
+- The evaluation set is small and focused on graph neural networks; retrieval recall varies with the LLM-generated queries.
 
 ## Running tests
 

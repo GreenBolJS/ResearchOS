@@ -1,0 +1,69 @@
+[
+  {
+    "id": "over-smoothing-approaches",
+    "question": "What are the main approaches to reducing over-smoothing in graph neural networks?",
+    "expected": [
+      "2202.12508",
+      "2205.15127",
+      "2304.07014",
+      "1909.03211",
+      "2305.15811",
+      "2008.12578"
+    ],
+    "notes": "The six methods cited in the Step 14 run."
+  },
+  {
+    "id": "residual-connections",
+    "question": "How do residual connections affect over-smoothing in deep graph neural networks?",
+    "expected": ["2205.15127"],
+    "notes": "UDGNN studies residual connections from a path-decomposition view."
+  },
+  {
+    "id": "deep-supervision",
+    "question": "How does deep supervision address over-smoothing in graph neural networks?",
+    "expected": ["2202.12508"],
+    "notes": "DSGNN trains representations at all layers."
+  },
+  {
+    "id": "topology",
+    "question": "What is the role of graph topology in over-smoothing?",
+    "expected": ["1909.03211", "2304.07014"],
+    "notes": "MADReg/AdaGraph and AGNN both act on graph structure."
+  },
+  {
+    "id": "gradient-regularization",
+    "question": "How can gradient regularization reduce over-smoothing?",
+    "expected": ["2305.15811"],
+    "notes": "Grug regularizes gradients from messages and node features."
+  },
+  {
+    "id": "dropnode",
+    "question": "What is DropNode and how does it mitigate over-smoothing?",
+    "expected": ["2008.12578"],
+    "notes": "DropNode discards part of the graph during training."
+  },
+  {
+    "id": "anderson-localization",
+    "question": "What is the Anderson localization perspective on over-smoothing?",
+    "expected": ["2507.05263"],
+    "notes": "Recent analysis paper connecting over-smoothing to disordered systems."
+  },
+  {
+    "id": "gnn-architectures",
+    "question": "What are the main graph neural network architectures?",
+    "expected": ["1609.02907", "1710.10903", "1812.08434", "1706.02216"],
+    "notes": "GCN, GAT, GIN, and GraphSAGE."
+  },
+  {
+    "id": "graph-attention",
+    "question": "How do graph attention networks aggregate information from neighbors?",
+    "expected": ["1710.10903"],
+    "notes": "The original GAT paper."
+  },
+  {
+    "id": "deep-gnn-limits",
+    "question": "Why do deep graph neural networks perform worse than shallow ones?",
+    "expected": ["2205.15127", "2507.05263", "1909.03211"],
+    "notes": "Residual-path, localization, and topological explanations."
+  }
+]

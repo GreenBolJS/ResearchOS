@@ -1,0 +1,169 @@
+import json
+
+import pytest
+
+from researchos import evaluation
+from researchos.models import Paper
+
+
+def test_paper_key_strips_prefix_and_version():
+    assert evaluation.paper_key("http://arxiv.org/abs/2202.12508v1") == "2202.12508"
+    assert evaluation.paper_key("https://arxiv.org/abs/2305.15811") == "2305.15811"
+
+
+def test_load_questions_reads_fields(tmp_path):
+    path = tmp_path / "questions.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "q1",
+                    "question": "Why?",
+                    "expected": ["2202.12508"],
+                    "notes": "n",
+                }
+            ]
+        )
+    )
+    questions = evaluation.load_questions(path)
+    assert questions[0].id == "q1"
+    assert questions[0].expected == ("2202.12508",)
+    assert questions[0].notes == "n"
+
+
+def test_load_questions_rejects_missing_field(tmp_path):
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps([{"id": "q1"}]))
+    with pytest.raises(KeyError):
+        evaluation.load_questions(path)
+
+
+def test_measure_recall_reports_hits_and_missing():
+    recall, missing = evaluation.measure_recall(
+        ("2202.12508", "2305.15811"),
+        [
+            "http://arxiv.org/abs/2202.12508v1",
+            "http://arxiv.org/abs/9999.99999v1",
+        ],
+    )
+    assert recall.found == 1
+    assert recall.total == 2
+    assert recall.fraction == 0.5
+    assert missing == ["2305.15811"]
+
+
+def test_count_verdicts():
+    results = {
+        "1": {"verdict": "SUPPORTED"},
+        "2": {"verdict": "PARTIAL"},
+        "3": {"verdict": "SUPPORTED"},
+        "4": {"verdict": "UNVERIFIED"},
+    }
+    assert evaluation.count_verdicts(results) == {
+        "SUPPORTED": 2,
+        "PARTIAL": 1,
+        "UNVERIFIED": 1,
+        "UNSUPPORTED": 0,
+    }
+
+
+def test_evaluate_question_retrieval_mode(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion("q1", "Why?", ("2202.12508",))
+    monkeypatch.setattr(evaluation, "generate_queries", lambda *args: ["q"])
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.found == 1
+    assert result.retrieved == 1
+    assert result.recall == 1.0
+    assert result.error == ""
+
+
+def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion("q1", "Why?", ("2202.12508",))
+
+    def fake_research(
+        question, api_key, model, results_per_query, delay, full_text, log_path
+    ):
+        log_path.write_text(
+            json.dumps(
+                {
+                    "queries": ["q"],
+                    "papers": [
+                        {"url": "http://arxiv.org/abs/2202.12508v1"}
+                    ],
+                    "results": {
+                        "1": {"verdict": "SUPPORTED"},
+                        "2": {"verdict": "UNVERIFIED"},
+                    },
+                }
+            )
+        )
+        return "Answer.", []
+
+    monkeypatch.setattr(evaluation, "research", fake_research)
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=True,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.found == 1
+    assert result.claims == 2
+    assert result.supported == 1
+    assert result.unverified == 1
+    assert result.support_rate == 0.5
+
+
+def test_main_requires_credentials(monkeypatch, capsys):
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
+    assert evaluation.main([]) == 1
+    assert "GROQ_API_KEY" in capsys.readouterr().err
+
+
+def test_main_retrieval_mode(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [{"id": "q1", "question": "Why?", "expected": ["2202.12508"]}]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "k")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "m")
+    monkeypatch.setattr(evaluation, "generate_queries", lambda *args: ["q"])
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    assert evaluation.main(["--file", str(questions), "--delay", "0"]) == 0
+
+    output = capsys.readouterr().out
+    assert "mean recall: 1.00" in output
+    assert "retrieval hits: 1/1" in output

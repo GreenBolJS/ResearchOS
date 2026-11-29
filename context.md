@@ -1,6 +1,6 @@
 # ResearchOS: Project Context
 
-Last updated: 2026-11-30 (after Step 15). Use this file to resume work or to brief a new chat.
+Last updated: 2026-11-30 (after Step 16). Use this file to resume work or to brief a new chat.
 
 ## 1. About the project and the developer
 
@@ -42,9 +42,12 @@ ResearchOS/
 │   ├── agents/
 │   │   ├── research_agent.py    # --ask pipeline: plan, search, read, answer, check
 │   │   └── citations.py         # pure functions: renumber, quotes, verdicts
+│   ├── evaluation.py            # golden-set retrieval/citation evaluation
 │   └── storage/
 │       ├── json_store.py        # save/load papers as JSON
 │       └── run_store.py         # ResearchRun record + JSON run logs
+├── eval/
+│   └── questions.json           # golden questions + expected arXiv ids
 ├── tests/                       # no internet or API key needed; fixtures in tests/fixtures/
 ├── data/                        # gitignored: searches/, pdfs/, text/, summaries/, runs/
 ├── README.md, requirements.txt, .gitignore, .env.example
@@ -66,6 +69,7 @@ Run as `python -m researchos.main ...`
 | `--show-evidence` | With `--ask`: print verified quotes under each cited line |
 | `--full-text` | With `--ask`: read keyword-selected passages from the top 2 papers |
 | `--log` | With `--ask`: save the run record to `data/runs/` as JSON |
+| `python -m researchos.evaluation` | Golden-set retrieval recall; `--answers` adds citation-support metrics |
 
 ### How `--ask` works
 
@@ -97,6 +101,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Failures should be diagnosable:** "could not verify" (the evidence check failed) is separate from "not supported" (the checker found no support).
 - **Read selectively:** full text is split into passages and ranked before it reaches the LLM, so prompts stay small.
 - **Log the run:** save the queries, retrieved papers, checker reply, and verdicts so a bad result can be inspected after the terminal scrolls away.
+- **Measure, don't guess:** `eval/questions.json` plus `researchos.evaluation` gives a repeatable retrieval/citation baseline before changing prompts or retrieval.
 
 ## 6. Progress history
 
@@ -118,6 +123,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 | 13 | Dropped SCOPE field, tolerant checker parsing, retry on Groq 429 | 88 |
 | 14 | Full-text excerpts for the top 2 papers, passage ranking, docs | 100 |
 | 15 | Per-run JSON logs (`--log`), checker reply/judgements, run store | 105 |
+| 16 | Golden-set evaluation, retrieval recall, optional citation metrics | 114 |
 
 ## 7. Known issues and lessons learned
 
@@ -135,16 +141,21 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Step 15 logged run:** claim 1 cited [1][2], but the checker supplied a quote only for [2], and that quote was a paraphrase. The run log made both facts visible; the claim stayed UNVERIFIED.
 - **Scope leak in Step 14.** The answer presented Grug (a heterogeneous-GNN method) as general. The prompt's scope rule did not catch it.
 - **Wording overreach in Step 14.** The answer said DropNode discards "edges or nodes"; the abstract only says "part of a graph".
+- **Golden set is narrow (Step 16).** `eval/questions.json` covers GNN over-smoothing plus four basic architecture questions. Expand it with other domains before trusting the aggregate.
+- **Step 16 baseline (retrieval only, 10 questions):** 6/9 questions hit at least one expected paper, mean recall 0.52; one question failed on an arXiv read timeout. The same over-smoothing question scored 1.00 in a 3-question run and 0.17 in the full run because the LLM generated different queries. DropNode and broad architecture questions scored 0.00. Hyphen variants ("oversmoothing" vs "over-smoothing") and top-4 retrieval depth are likely causes.
+- **Retrieval recall depends on the LLM's generated queries**, so the same question can score differently across runs. The per-question queries are printed to make this visible.
+- **`--answers` is expensive:** one plan, one answer, and one check call per question, plus PDFs with `--full-text`. Use `--limit` on the free tier. Evaluation logs are temporary; use `--log` on a normal run to keep one.
 - **Exact-phrase search** (direct CLI) can miss differently worded papers.
 - **Not yet confirmed:** the quality of PDF text extraction (Step 5 output was never reported), and the Step 12 mHC-GNN "could not verify" line (abstract not yet checked).
 
 ## 8. Open items
 
-1. Commit and push Step 15 (code + docs).
-2. Choose Step 16:
-   - **Evaluation set (recommended):** 10-20 questions with known-good sources, plus retrieval and citation metrics. This is the biggest gap and makes later changes measurable.
+1. Commit and push Step 16 (code + docs).
+2. Choose Step 17:
+   - **Retrieval robustness (recommended by the Step 16 baseline):** normalize hyphen variants, generate more diverse queries, and retrieve more candidates before ranking. Re-run `python -m researchos.evaluation` to measure.
+   - **Interactive follow-up mode:** keep the current sources and answer follow-up questions in one session. Biggest UX improvement, but it will inherit the same retrieval weaknesses.
    - **Smarter summaries:** abstract + intro + conclusion instead of the first 12,000 characters.
-   - **Interactive follow-up mode:** ask a follow-up without restarting the pipeline.
+   - **Expand the golden set:** add other domains and an answer-coverage metric.
    - **License** for the README.
 3. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
 
@@ -156,5 +167,7 @@ python -m pytest --collect-only -q | tail -3
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --show-evidence
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence --log
+python -m researchos.evaluation --limit 3
+python -m researchos.evaluation --answers --limit 3
 git status
 ```
