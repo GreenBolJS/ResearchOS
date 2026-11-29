@@ -3,19 +3,25 @@ from typing import NamedTuple
 
 from researchos.models import Paper
 
-CITATION_GROUP = re.compile(r"\[([\d,\s]+)\]")
 MIN_QUOTE_WORDS = 4
+CITATION_GROUP = re.compile(r"\[([\d,\s]+)\]")
 JUDGEMENT_LINE = re.compile(
     r"^\s*(\d+)\s*\|\s*(SUPPORTED|PARTIAL|UNSUPPORTED)\s*\|\s*(BROAD|NARROW)"
     r"\s*(?:\|\s*(.*?))?\s*$",
     re.IGNORECASE,
 )
+QUOTE_CHARS = "\"'\u201c\u201d\u2018\u2019"
 _CHAR_FIXES = {
     **dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-"),
     0x2018: "'",
     0x2019: "'",
     0x201C: '"',
     0x201D: '"',
+}
+VERDICT_NOTES = {
+    "PARTIAL": "check: only partly supported",
+    "UNVERIFIED": "check: could not verify",
+    "UNSUPPORTED": "check: not supported by the cited source",
 }
 
 
@@ -24,13 +30,15 @@ class Judgement(NamedTuple):
 
     verdict: str
     scope: str
-    quote: str
+    quotes: dict  # cited source number -> quote the checker gave for it
 
 
-VERDICT_NOTES = {
-    "PARTIAL": "check: only partly supported by the cited source",
-    "UNSUPPORTED": "check: NOT supported by the cited source",
-}
+class Result(NamedTuple):
+    """Final outcome for one claim, after code verified the quotes."""
+
+    verdict: str
+    reason: str
+    evidence: tuple = ()  # ((source number, verified quote), ...)
 
 
 def cited_numbers(text: str) -> list[int]:
@@ -79,19 +87,28 @@ def extract_claims(answer: str) -> list[str]:
     return [line for line in answer.splitlines() if cited_numbers(line)]
 
 
+def parse_quotes(text: str) -> dict[int, str]:
+    """Parse '[1] "quote" ; [3] "quote"' into {1: 'quote', 3: 'quote'}."""
+    parts = re.split(r"\[(\d+)\]", text)  # ['', '1', ' "quote" ; ', '3', ' "quote"']
+    quotes: dict[int, str] = {}
+    for index in range(1, len(parts) - 1, 2):
+        quote = parts[index + 1].strip().strip(";").strip().strip(QUOTE_CHARS).strip()
+        if quote and quote.upper() != "NONE":
+            quotes[int(parts[index])] = quote
+    return quotes
+
+
 def parse_judgements(reply: str) -> dict[int, Judgement]:
-    """Parse lines like '2|SUPPORTED|NARROW|"exact quote"' into Judgements."""
+    """Parse lines like '2|SUPPORTED|NARROW|[1] "quote"' into Judgements."""
     judgements: dict[int, Judgement] = {}
     for line in reply.splitlines():
         match = JUDGEMENT_LINE.match(line)
-        if not match:
-            continue
-        quote = (match.group(4) or "").strip().strip("\"'\u201c\u201d\u2018\u2019").strip()
-        if quote.upper() == "NONE":
-            quote = ""
-        judgements[int(match.group(1))] = Judgement(
-            match.group(2).upper(), match.group(3).upper(), quote
-        )
+        if match:
+            judgements[int(match.group(1))] = Judgement(
+                match.group(2).upper(),
+                match.group(3).upper(),
+                parse_quotes(match.group(4) or ""),
+            )
     return judgements
 
 
@@ -116,61 +133,79 @@ def quote_in_text(quote: str, text: str) -> bool:
 
 def apply_evidence(
     claims: list[str], sources: list[Paper], judgements: dict[int, Judgement]
-) -> dict[int, tuple[str, str]]:
-    """Turn raw judgements into final (verdict, reason) pairs using code checks.
+) -> dict[int, Result]:
+    """Turn raw judgements into final Results using code checks.
 
-    - UNSUPPORTED stays UNSUPPORTED.
-    - Otherwise the quote must appear in a source the claim cites, or the
-      verdict becomes UNSUPPORTED.
-    - SUPPORTED with NARROW scope becomes PARTIAL.
-    Claims the checker skipped are left out (counted as unchecked).
+    Each cited source needs its own quote that really appears in that source's
+    title or abstract. Claims the checker skipped are left out (unchecked).
     """
-    results: dict[int, tuple[str, str]] = {}
+    results: dict[int, Result] = {}
     for number, claim in enumerate(claims, start=1):
         judgement = judgements.get(number)
         if judgement is None:
             continue
         if judgement.verdict == "UNSUPPORTED":
-            results[number] = ("UNSUPPORTED", "")
+            results[number] = Result("UNSUPPORTED", "checker found no support")
             continue
-        texts = [
-            f"{sources[n - 1].title} {sources[n - 1].abstract}"
-            for n in cited_numbers(claim)
-            if 1 <= n <= len(sources)
-        ]
-        if not any(quote_in_text(judgement.quote, t) for t in texts):
-            results[number] = ("UNSUPPORTED", "quote not found in cited source")
+
+        verified: list[tuple[int, str]] = []
+        missing: list[int] = []
+        for source_number in (n for n in cited_numbers(claim) if 1 <= n <= len(sources)):
+            source = sources[source_number - 1]
+            quote = judgement.quotes.get(source_number, "")
+            if quote and quote_in_text(quote, f"{source.title} {source.abstract}"):
+                verified.append((source_number, quote))
+            else:
+                missing.append(source_number)
+
+        evidence = tuple(verified)
+        if not verified:
+            results[number] = Result(
+                "UNVERIFIED", "the checker's quote was not found in the source", evidence
+            )
+        elif missing:
+            labels = ", ".join(f"[{n}]" for n in missing)
+            results[number] = Result("PARTIAL", f"no verified quote for {labels}", evidence)
         elif judgement.verdict == "SUPPORTED" and judgement.scope == "NARROW":
-            results[number] = ("PARTIAL", "source limits this to a narrower setting")
+            results[number] = Result(
+                "PARTIAL", "source limits this to a narrower setting", evidence
+            )
         else:
-            results[number] = (judgement.verdict, "")
+            results[number] = Result(judgement.verdict, "", evidence)
     return results
 
 
-def annotate_claims(answer: str, verdicts: dict[int, tuple[str, str]]) -> str:
-    """Append a note to each claim line judged PARTIAL or UNSUPPORTED."""
-    lines = answer.splitlines()
+def annotate_claims(
+    answer: str, results: dict[int, Result], show_evidence: bool = False
+) -> str:
+    """Append a note to weak claim lines; optionally list verified quotes under each."""
+    output: list[str] = []
     claim_number = 0
-    for index, line in enumerate(lines):
+    for line in answer.splitlines():
         if not cited_numbers(line):
+            output.append(line)
             continue
         claim_number += 1
-        verdict = verdicts.get(claim_number)
-        if verdict and verdict[0] in VERDICT_NOTES:
-            note = VERDICT_NOTES[verdict[0]]
-            reason = f": {verdict[1]}" if verdict[1] else ""
-            lines[index] = f"{line} ({note}{reason})"
-    return "\n".join(lines)
+        result = results.get(claim_number)
+        if result and result.verdict in VERDICT_NOTES:
+            reason = f": {result.reason}" if result.reason else ""
+            line = f"{line} ({VERDICT_NOTES[result.verdict]}{reason})"
+        output.append(line)
+        if show_evidence and result:
+            for source_number, quote in result.evidence:
+                output.append(f'      evidence [{source_number}]: "{quote}"')
+    return "\n".join(output)
 
 
-def summarize_verdicts(claim_count: int, verdicts: dict[int, tuple[str, str]]) -> str:
+def summarize_verdicts(claim_count: int, results: dict[int, Result]) -> str:
     """One-line summary of the citation check results."""
-    counts = {"SUPPORTED": 0, "PARTIAL": 0, "UNSUPPORTED": 0}
-    for number, (verdict, _reason) in verdicts.items():
+    counts = {"SUPPORTED": 0, "PARTIAL": 0, "UNVERIFIED": 0, "UNSUPPORTED": 0}
+    for number, result in results.items():
         if 1 <= number <= claim_count:
-            counts[verdict] += 1
+            counts[result.verdict] += 1
     unchecked = claim_count - sum(counts.values())
     return (
         f"Citation check: {counts['SUPPORTED']} supported, {counts['PARTIAL']} partial, "
-        f"{counts['UNSUPPORTED']} unsupported, {unchecked} unchecked."
+        f"{counts['UNVERIFIED']} unverified, {counts['UNSUPPORTED']} unsupported, "
+        f"{unchecked} unchecked."
     )

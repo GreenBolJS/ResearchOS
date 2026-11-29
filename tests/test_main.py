@@ -173,7 +173,7 @@ def test_main_ask_prints_answer_and_sources(monkeypatch, capsys):
     monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
     monkeypatch.setattr(
-        cli, "research", lambda question, api_key, model: ("Answer [1].", [make_paper()])
+        cli, "research", lambda question, api_key, model, show_evidence: ("Answer [1].", [make_paper()])
     )
     assert cli.main(["--ask", "what is attention?"]) == 0
     output = capsys.readouterr().out
@@ -194,7 +194,7 @@ def test_main_ask_numbers_sources_in_order(monkeypatch, capsys):
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
     papers = [make_paper(), Paper("Other Paper", ["X"], "abs", "http://arxiv.org/abs/9v1")]
     monkeypatch.setattr(
-        cli, "research", lambda question, api_key, model: ("A [1]. B [2].", papers)
+        cli, "research", lambda question, api_key, model, show_evidence: ("A [1]. B [2].", papers)
     )
     assert cli.main(["--ask", "anything"]) == 0
     output = capsys.readouterr().out
@@ -206,9 +206,23 @@ def test_main_ask_without_sources_prints_no_source_list(monkeypatch, capsys):
     monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
     monkeypatch.setattr(
-        cli, "research", lambda question, api_key, model: ("Nothing found.", [])
+        cli, "research", lambda question, api_key, model, show_evidence: ("Nothing found.", [])
     )
     assert cli.main(["--ask", "anything"]) == 0
     output = capsys.readouterr().out
     assert "Nothing found." in output
     assert "Sources:" not in output
+
+
+def test_main_ask_passes_show_evidence_flag(monkeypatch):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    seen = {}
+
+    def fake_research(question, api_key, model, show_evidence):
+        seen["show_evidence"] = show_evidence
+        return "Nothing.", []
+
+    monkeypatch.setattr(cli, "research", fake_research)
+    assert cli.main(["--ask", "q", "--show-evidence"]) == 0
+    assert seen["show_evidence"] is True

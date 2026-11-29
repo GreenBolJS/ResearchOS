@@ -124,9 +124,15 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="QUESTION",
         help="answer a research question using arXiv papers (needs Groq settings)",
     )
+
+    parser.add_argument(
+        "--show-evidence",
+        action="store_true",
+        help="with --ask: print the verified supporting quote under each cited line",
+    )
     return parser
 
-def ask_command(question: str) -> int:
+def ask_command(question: str, show_evidence: bool = False) -> int:
     """Answer a research question with a cited synthesis of arXiv papers."""
     if not (GROQ_API_KEY and GROQ_MODEL):
         print(
@@ -135,7 +141,9 @@ def ask_command(question: str) -> int:
         )
         return 1
     try:
-        answer, papers = research(question, GROQ_API_KEY, GROQ_MODEL)
+        answer, papers = research(
+            question, GROQ_API_KEY, GROQ_MODEL, show_evidence=show_evidence
+        )
     except (LLMError, requests.RequestException) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
@@ -151,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.ask:
-        return ask_command(args.ask)
+        return ask_command(args.ask, args.show_evidence)
 
     if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
         print(

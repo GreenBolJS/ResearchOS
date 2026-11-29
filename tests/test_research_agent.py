@@ -54,10 +54,13 @@ def test_plain_text_leaves_citations_and_bullets_alone():
     assert research_agent.plain_text(text) == text
 
 
-def test_research_renumbers_verifies_quotes_and_flags_narrow_claims(monkeypatch, capsys):
-    # Sources after renumbering: [1] = Paper C, [2] = Paper A.
+def test_research_verifies_each_citation_separately(monkeypatch, capsys):
+    # After renumbering: [1] = Paper C, [2] = Paper A.
     answer = "Intro.\n1. First claim [3].\n2. Second claim [1][3]."
-    reply = f'1|SUPPORTED|BROAD|"{QUOTE_C}"\n2|SUPPORTED|NARROW|"{QUOTE_A}"'
+    reply = (
+        f'1|SUPPORTED|BROAD|[1] "{QUOTE_C}"\n'
+        f'2|SUPPORTED|BROAD|[2] "{QUOTE_A}"'  # no quote for [1]
+    )
     calls = install_fakes(monkeypatch, answer, check_reply=reply)
 
     result, cited = research("question?", "k", "m", delay=0)
@@ -66,8 +69,7 @@ def test_research_renumbers_verifies_quotes_and_flags_narrow_claims(monkeypatch,
     lines = result.splitlines()
     assert lines[1] == "1. First claim [1]."
     assert lines[2].startswith("2. Second claim [2][1].")
-    assert "only partly supported" in lines[2]
-    assert "narrower" in lines[2]
+    assert "no verified quote for [1]" in lines[2]
 
     check_prompt = [u for s, u in calls if s == research_agent.CHECK_SYSTEM_PROMPT][0]
     assert "[1] Paper C" in check_prompt
@@ -76,12 +78,20 @@ def test_research_renumbers_verifies_quotes_and_flags_narrow_claims(monkeypatch,
     assert "1 supported, 1 partial" in capsys.readouterr().err
 
 
-def test_research_flags_fabricated_quote_as_unsupported(monkeypatch):
-    reply = '1|SUPPORTED|BROAD|"a sentence that the abstract never contained"'
+def test_research_flags_fabricated_quote_as_unverified(monkeypatch):
+    reply = '1|SUPPORTED|BROAD|[1] "a sentence that the abstract never contained"'
     install_fakes(monkeypatch, "Claim [1].", check_reply=reply)
     result, _ = research("q", "k", "m", delay=0)
-    assert "NOT supported" in result
-    assert "quote not found" in result
+    assert "could not verify" in result
+
+
+def test_research_show_evidence_prints_verified_quote(monkeypatch):
+    reply = f'1|SUPPORTED|BROAD|[1] "{QUOTE_A}"'
+    install_fakes(monkeypatch, "Claim [1].", check_reply=reply)
+    plain, _ = research("q", "k", "m", delay=0)
+    shown, _ = research("q", "k", "m", delay=0, show_evidence=True)
+    assert "evidence" not in plain
+    assert f'evidence [1]: "{QUOTE_A}"' in shown
 
 
 def test_research_with_no_papers_skips_answer_call(monkeypatch):

@@ -3,6 +3,7 @@ import sys
 import time
 
 from researchos.agents.citations import (
+    Result,
     annotate_claims,
     apply_evidence,
     extract_claims,
@@ -32,9 +33,10 @@ ANSWER_SYSTEM_PROMPT = (
     "ONLY the numbered sources provided. Rules: "
     "(1) Format: one short opening sentence with no citation, then 3 to 6 "
     "numbered items ('1.', '2.', ...). Each item is ONE line: it names one "
-    "approach and ends with the citation(s) for it, like [1] or [2][3]. "
-    "(2) Cite a source only for a claim that the source's text states "
-    "directly. Never stretch a source to fit the question. "
+    "approach and ends with at most TWO citations, like [1] or [2][3]. "
+    "(2) Cite a source for an item only if that source itself describes or "
+    "tests that approach. A source that merely mentions it as related work "
+    "does not count. Never stretch a source to fit the question. "
     "(3) If no source directly addresses part of the question, add one final "
     "line: 'The retrieved sources do not directly address X.' naming X. "
     "(4) Mention a source's scope when it matters, such as a different "
@@ -57,10 +59,13 @@ CHECK_SYSTEM_PROMPT = (
     "the claim implies (for example one application domain such as "
     "recommendation systems, one dataset, a purely theoretical model, or a "
     "survey that describes intent without showing results); otherwise BROAD. "
-    "QUOTE: an exact phrase of 6 to 25 words copied character for character "
-    "from a cited source that supports the claim, or NONE if unsupported. "
+    "QUOTES: for EACH source the claim cites, one exact phrase of 6 to 25 "
+    "words copied character for character from that source that supports the "
+    "claim, written as [n] \"phrase\", with entries separated by ' ; '. "
+    "Leave out the entry for a cited source that does not support the claim. "
+    "Write NONE if no source supports it. "
     "Reply with exactly one line per claim in the form "
-    "'claim number|VERDICT|SCOPE|QUOTE'. No other text."
+    "'claim number|VERDICT|SCOPE|QUOTES'. No other text."
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
@@ -115,8 +120,8 @@ def plain_text(text: str) -> str:
 
 def check_claims(
     answer: str, sources: list[Paper], api_key: str, model: str
-) -> dict[int, tuple[str, str]]:
-    """Ask the LLM to verify each cited line against the sources it cites."""
+) -> dict[int, Result]:
+    """Ask the LLM to verify each cited line, then verify its quotes in code."""
     claims = extract_claims(answer)
     if not claims:
         return {}
@@ -132,6 +137,7 @@ def research(
     model: str,
     results_per_query: int = 4,
     delay: float = 3.0,
+    show_evidence: bool = False,
 ) -> tuple[str, list[Paper]]:
     """Plan, search, answer, then check. Returns (answer, papers actually cited)."""
     queries = generate_queries(question, api_key, model)
@@ -147,10 +153,10 @@ def research(
         return answer, []
 
     try:
-        verdicts = check_claims(answer, cited, api_key, model)
+        results = check_claims(answer, cited, api_key, model)
     except LLMError as error:
         print(f"Warning: citation check skipped ({error})", file=sys.stderr)
         return answer, cited
 
-    print(summarize_verdicts(len(extract_claims(answer)), verdicts), file=sys.stderr)
-    return annotate_claims(answer, verdicts), cited
+    print(summarize_verdicts(len(extract_claims(answer)), results), file=sys.stderr)
+    return annotate_claims(answer, results, show_evidence), cited
