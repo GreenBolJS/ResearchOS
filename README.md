@@ -1,22 +1,20 @@
 # ResearchOS
 
-ResearchOS is an autonomous academic research assistant. The long-term goal is to help find, read, organize, and summarize academic papers.
+ResearchOS is an autonomous academic research assistant. It searches arXiv, downloads and reads papers, summarizes them with an LLM, and answers research questions with cited sources.
 
-**Status:** Early setup. Only the project structure exists; no AI functionality is implemented yet.
+**Status:** early development. Everything runs from the command line.
 
-## Project structure
+## Features
 
-- `researchos/` - main application package
-  - `ingestion/` - fetching papers and data
-  - `processing/` - cleaning and parsing content
-  - `agents/` - research workflows and decision logic
-  - `storage/` - saving and loading results
-- `tests/` - automated tests
-- `data/` - local data (not tracked by Git)
+- Search arXiv by exact phrase in titles and abstracts, sorted by relevance or date
+- Save search results as JSON and reload them later
+- Download paper PDFs and extract their text
+- Summarize papers with an LLM (Groq)
+- Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
 
 ## Setup
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer and a free Groq API key (console.groq.com) for the AI features.
 
 1. Clone the repository and enter it:
 
@@ -32,9 +30,70 @@ Requires Python 3.10 or newer.
 
        pip install -r requirements.txt
 
-4. Create your local settings file:
+4. Create your local settings file and fill in your values:
 
        cp .env.example .env
+
+   The file needs two lines (never commit this file):
+
+       GROQ_API_KEY=your-key-here
+       GROQ_MODEL=model-name-here
+
+## Usage
+
+Search and save results:
+
+    python -m researchos.main "graph neural networks" --max-results 5 --save
+
+Newest papers first:
+
+    python -m researchos.main "graph neural networks" --sort newest
+
+Reload a saved search:
+
+    python -m researchos.main --load data/searches/FILE.json
+
+Download PDFs and extract text:
+
+    python -m researchos.main "graph neural networks" --extract
+
+Summarize each paper:
+
+    python -m researchos.main "graph neural networks" --max-results 2 --extract --summarize
+
+Ask a research question:
+
+    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?"
+
+Run `python -m researchos.main --help` for all options.
+
+## Project structure
+
+- `researchos/main.py` - command-line interface
+- `researchos/config.py` - paths and settings loaded from `.env`
+- `researchos/models.py` - the `Paper` data model
+- `researchos/ingestion/` - arXiv search and PDF downloading
+- `researchos/processing/` - PDF text extraction and summarization
+- `researchos/llm/` - the Groq API client (the only code that talks to the LLM)
+- `researchos/agents/` - the research agent behind `--ask`
+- `researchos/storage/` - saving and loading papers as JSON
+- `tests/` - automated tests (no internet or API key needed)
+- `data/` - local downloads and outputs (not tracked by Git)
+
+## How `--ask` works
+
+1. The LLM turns your question into three short arXiv search phrases.
+2. Each phrase is searched and the papers are deduplicated.
+3. The LLM answers using only the retrieved abstracts, citing them as [1], [2], and so on.
+4. Only the sources actually cited are listed.
+
+## Limitations
+
+- `--ask` reads abstracts only, not full papers, so answers are shallow.
+- LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
+- Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
+- Search matches exact phrases, so unusual wording can miss relevant papers.
+- PDF text extraction is imperfect, and scanned PDFs have no extractable text.
 
 ## Running tests
 

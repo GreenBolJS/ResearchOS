@@ -38,13 +38,13 @@ def parse_arxiv_response(xml_text: str) -> list[Paper]:
 def search_arxiv(
     query: str, max_results: int = 5, sort: str = "relevance"
 ) -> list[Paper]:
-    """Search arXiv for papers containing the exact phrase in the query."""
+    """Search arXiv titles and abstracts for the exact phrase in the query."""
     if sort not in SORT_OPTIONS:
         raise ValueError(f"Unknown sort '{sort}'. Choose from: {', '.join(SORT_OPTIONS)}")
 
     phrase = query.replace('"', "")
     params = {
-        "search_query": f'all:"{phrase}"',
+        "search_query": f'ti:"{phrase}" OR abs:"{phrase}"',
         "start": 0,
         "max_results": max_results,
         "sortBy": SORT_OPTIONS[sort],

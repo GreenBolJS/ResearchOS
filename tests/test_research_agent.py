@@ -60,3 +60,32 @@ def test_research_with_no_papers_skips_answer_call(monkeypatch):
     assert papers == []
     assert answer == research_agent.NO_PAPERS_MESSAGE
     assert len(calls) == 1
+
+
+def test_plain_text_strips_bold_and_italic():
+    text = "1. **Restrict steps** - a *finite* number [1]."
+    assert research_agent.plain_text(text) == "1. Restrict steps - a finite number [1]."
+
+
+def test_plain_text_leaves_citations_and_bullets_alone():
+    text = "* first item\n* second item [1][2]"
+    assert research_agent.plain_text(text) == text
+
+
+def test_cited_numbers_finds_sorted_unique_numbers():
+    answer = "A [1][3] and B [2, 1], plus C [10]."
+    assert research_agent.cited_numbers(answer) == [1, 2, 3, 10]
+
+
+def test_research_returns_plain_text_answer(monkeypatch):
+    def fake_complete(system, user, api_key, model):
+        if system == research_agent.QUERY_SYSTEM_PROMPT:
+            return "- topic phrase"
+        return "**Bold** claim [1]."
+
+    monkeypatch.setattr(research_agent, "complete", fake_complete)
+    monkeypatch.setattr(
+        research_agent, "search_arxiv", lambda query, max_results: [PAPER_A]
+    )
+    answer, _ = research("q", "k", "m", delay=0)
+    assert answer == "Bold claim [1]."

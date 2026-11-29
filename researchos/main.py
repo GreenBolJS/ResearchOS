@@ -13,7 +13,7 @@ from researchos.models import Paper
 from researchos.processing.pdf_text import extract_text_to_file
 from researchos.processing.summarizer import summarize_paper
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
-from researchos.agents.research_agent import research
+from researchos.agents.research_agent import cited_numbers, research
 
 ABSTRACT_PREVIEW_CHARS = 300
 MAX_AUTHORS_SHOWN = 3
@@ -142,9 +142,15 @@ def ask_command(question: str) -> int:
 
     print(answer)
     if papers:
-        print("\nSources:")
-        for number, paper in enumerate(papers, start=1):
+        cited = [n for n in cited_numbers(answer) if 1 <= n <= len(papers)]
+        shown = cited or list(range(1, len(papers) + 1))
+        print("\nSources:" if cited else "\nRetrieved papers (not cited):")
+        for number in shown:
+            paper = papers[number - 1]
             print(f"[{number}] {paper.title}\n    {paper.url}")
+        unused = len(papers) - len(shown)
+        if cited and unused:
+            print(f"({unused} other retrieved paper(s) not cited)")
     return 0
 
 def main(argv: list[str] | None = None) -> int:

@@ -48,7 +48,7 @@ def test_parse_empty_feed_returns_empty_list():
 def test_search_arxiv_sends_expected_request(monkeypatch):
     captured = fake_arxiv(monkeypatch)
     papers = search_arxiv("attention", max_results=2)
-    assert captured["params"]["search_query"] == 'all:"attention"'
+    assert captured["params"]["search_query"] == 'ti:"attention" OR abs:"attention"'
     assert captured["params"]["max_results"] == 2
     assert captured["params"]["sortBy"] == "relevance"
     assert len(papers) == 2
@@ -64,7 +64,7 @@ def test_search_arxiv_newest_sorts_by_submitted_date(monkeypatch):
 def test_search_arxiv_strips_user_quotes(monkeypatch):
     captured = fake_arxiv(monkeypatch)
     search_arxiv('say "hi"')
-    assert captured["params"]["search_query"] == 'all:"say hi"'
+    assert captured["params"]["search_query"] == 'ti:"say hi" OR abs:"say hi"'
 
 
 def test_search_arxiv_rejects_unknown_sort():

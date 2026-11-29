@@ -8,17 +8,28 @@ from researchos.models import Paper
 MAX_QUERIES = 3
 
 QUERY_SYSTEM_PROMPT = (
-    "You turn a research question into arXiv search phrases. Reply with 2 or 3 "
-    "short phrases (1-4 words each), one per line, with no numbering, quotes, "
-    "or explanation. Use common technical terms likely to appear in paper titles "
-    "or abstracts."
+    "You turn a research question into arXiv search phrases. Reply with 3 "
+    "phrases, one per line, with no numbering, quotes, or explanation. "
+    "The search matches each phrase exactly in paper titles and abstracts, so: "
+    "keep each phrase to 2-5 words; include the core topic in EVERY phrase "
+    "(for example 'over-smoothing graph neural networks', never just "
+    "'residual connections'); make one phrase broad and the others more "
+    "specific; and use spelling variants that authors use (for example "
+    "'oversmoothing GNN')."
 )
 
 ANSWER_SYSTEM_PROMPT = (
     "You are a research assistant. Answer the question in 150-250 words using "
-    "ONLY the numbered sources provided. Cite sources inline like [1] or [2][3]. "
-    "If the sources do not cover part of the question, say so plainly. "
-    "Do not invent facts or citations."
+    "ONLY the numbered sources provided. Rules: "
+    "(1) Cite a source like [1] or [2][3] only for a claim that the source's "
+    "text states directly. Never stretch a source to fit the question. "
+    "(2) If no source directly addresses part of the question, write 'The "
+    "retrieved sources do not directly address this.' for that part. "
+    "(3) Mention a source's scope when it matters, such as a different "
+    "application domain or a purely theoretical setting. "
+    "(4) Output plain text only: no markdown, no asterisks, no bold, no "
+    "headings. For lists, use lines starting with '1.', '2.'. "
+    "(5) Never invent facts or citations."
 )
 
 NO_PAPERS_MESSAGE = "No relevant papers were found for this question."
@@ -62,6 +73,20 @@ def format_sources(papers: list[Paper]) -> str:
     return "\n\n".join(blocks)
 
 
+def plain_text(text: str) -> str:
+    """Remove markdown bold/italic markers that a terminal would show literally."""
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    return re.sub(r"\*(\S(?:[^*]*\S)?)\*", r"\1", text)
+
+
+def cited_numbers(answer: str) -> list[int]:
+    """Return the sorted, unique source numbers cited like [1], [2][3] or [1, 2]."""
+    numbers: set[int] = set()
+    for group in re.findall(r"\[([\d,\s]+)\]", answer):
+        numbers.update(int(part) for part in group.split(",") if part.strip().isdigit())
+    return sorted(numbers)
+
+
 def research(
     question: str,
     api_key: str,
@@ -77,4 +102,4 @@ def research(
 
     user_message = f"Question: {question}\n\nSources:\n{format_sources(papers)}"
     answer = complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model)
-    return answer, papers
+    return plain_text(answer), papers
