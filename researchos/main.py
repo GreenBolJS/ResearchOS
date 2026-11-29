@@ -6,11 +6,14 @@ from pathlib import Path
 import requests
 
 from researchos.ingestion.arxiv_client import SORT_OPTIONS, search_arxiv
+from researchos.ingestion.pdf_downloader import download_pdf
 from researchos.models import Paper
+from researchos.processing.pdf_text import extract_text_to_file
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
 
 ABSTRACT_PREVIEW_CHARS = 300
 MAX_AUTHORS_SHOWN = 3
+TITLE_PREVIEW_CHARS = 60
 
 
 def format_paper(index: int, paper: Paper) -> str:
@@ -27,6 +30,24 @@ def format_paper(index: int, paper: Paper) -> str:
         f"   URL:      {paper.url}\n"
         f"   Abstract: {abstract}\n"
     )
+
+
+def fetch_papers(papers: list[Paper], extract: bool) -> int:
+    """Download each paper's PDF (and optionally extract text). Return failure count."""
+    failures = 0
+    for index, paper in enumerate(papers, start=1):
+        title = textwrap.shorten(paper.title, width=TITLE_PREVIEW_CHARS, placeholder="...")
+        print(f"[{index}/{len(papers)}] {title}")
+        try:
+            pdf_path = download_pdf(paper)
+            print(f"    PDF:  {pdf_path}")
+            if extract:
+                text_path = extract_text_to_file(pdf_path)
+                print(f"    Text: {text_path}")
+        except (requests.RequestException, ValueError, OSError) as error:
+            print(f"    Error: {error}", file=sys.stderr)
+            failures += 1
+    return failures
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -60,6 +81,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--load",
         metavar="FILE",
         help="show papers from a saved JSON file instead of searching",
+    )
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="download each paper's PDF into data/pdfs/",
+    )
+    parser.add_argument(
+        "--extract",
+        action="store_true",
+        help="extract each paper's text into data/text/ (downloads PDFs if needed)",
     )
     return parser
 
@@ -96,6 +127,12 @@ def main(argv: list[str] | None = None) -> int:
         path = default_save_path(args.query)
         save_papers(papers, path)
         print(f"Saved {len(papers)} papers to {path}")
+
+    if args.download or args.extract:
+        failures = fetch_papers(papers, extract=args.extract)
+        if failures:
+            print(f"{failures} paper(s) failed.", file=sys.stderr)
+            return 1
     return 0
 
 

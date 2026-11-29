@@ -78,3 +78,48 @@ def test_main_load_reports_missing_file(capsys, tmp_path):
 def test_main_requires_query_or_load():
     with pytest.raises(SystemExit):
         cli.main([])
+
+
+def test_main_download_fetches_pdfs_only(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(
+        cli, "search_arxiv", lambda query, max_results, sort: [make_paper()]
+    )
+    monkeypatch.setattr(cli, "download_pdf", lambda paper: tmp_path / "a.pdf")
+
+    def extract_must_not_run(pdf_path):
+        raise AssertionError("extract should not be called")
+
+    monkeypatch.setattr(cli, "extract_text_to_file", extract_must_not_run)
+    assert cli.main(["attention", "--download"]) == 0
+    assert "a.pdf" in capsys.readouterr().out
+
+
+def test_main_extract_downloads_then_extracts(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(
+        cli, "search_arxiv", lambda query, max_results, sort: [make_paper()]
+    )
+    monkeypatch.setattr(cli, "download_pdf", lambda paper: tmp_path / "a.pdf")
+    monkeypatch.setattr(
+        cli, "extract_text_to_file", lambda pdf_path: tmp_path / "a.txt"
+    )
+    assert cli.main(["attention", "--extract"]) == 0
+    output = capsys.readouterr().out
+    assert "a.pdf" in output
+    assert "a.txt" in output
+
+
+def test_main_continues_after_a_failed_download(monkeypatch, capsys, tmp_path):
+    papers = [make_paper(), make_paper()]
+    monkeypatch.setattr(cli, "search_arxiv", lambda query, max_results, sort: papers)
+    calls = []
+
+    def flaky_download(paper):
+        calls.append(paper)
+        if len(calls) == 1:
+            raise requests.ConnectionError("network down")
+        return tmp_path / "b.pdf"
+
+    monkeypatch.setattr(cli, "download_pdf", flaky_download)
+    assert cli.main(["attention", "--download"]) == 1
+    assert len(calls) == 2
+    assert "network down" in capsys.readouterr().err
