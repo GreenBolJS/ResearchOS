@@ -24,18 +24,17 @@ when priorities change; record structural choices as ADRs.
 
 ## Phase 1 — Stabilize the follow-up feature (in progress)
 
-Follow-up sessions are implemented in the working tree but **not committed**.
-Treat them as unfinished until committed and verified end to end.
+Follow-up sessions are committed and covered by tests. The remaining risk is that no
+live two-turn run has been recorded, and the per-turn log semantics are unsettled.
 
-| ID | Work | Depends on | Acceptance |
-|---|---|---|---|
-| P1.1 | Commit the follow-up implementation and tests | — | `git status` clean; 130 tests pass |
-| P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn |
-| P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green |
-| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` |
+| ID | Work | Depends on | Acceptance | Status |
+|---|---|---|---|---|
+| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (138 tests) |
+| P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | Pending (TD-02) |
+| P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
+| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | Pending (TD-04) |
 
-**Why first:** it is the newest, least-exercised code and currently makes the
-working tree dirty, which blocks clean handoffs.
+**Why first:** it is the newest code; a live run and settled log semantics close it out.
 
 ## Phase 2 — Retrieval quality (planned)
 

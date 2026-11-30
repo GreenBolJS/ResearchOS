@@ -67,7 +67,8 @@ with a warning.
   notices, warnings, errors, run-log paths, follow-up prompt help text.
 
 The interactive follow-up prompt (`Follow-up: `) is read from stdin; an empty line,
-`exit`, or `quit` ends the loop.
+`exit`, `quit`, EOF, or Ctrl-C ends the loop. An `LLMError` on one turn prints the
+error and keeps the session open.
 
 ### Examples
 

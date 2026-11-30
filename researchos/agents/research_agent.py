@@ -14,6 +14,7 @@ from researchos.agents.citations import (
     extract_claims,
     parse_judgements,
     renumber_citations,
+    strip_citations,
     summarize_verdicts,
 )
 from researchos.ingestion.arxiv_client import search_arxiv
@@ -28,6 +29,7 @@ MAX_QUERIES = 3
 FULL_TEXT_PAPERS = 2
 PASSAGES_PER_PAPER = 3
 PASSAGE_CHARS = 800
+MAX_HISTORY_TURNS = 2
 
 QUERY_SYSTEM_PROMPT = (
     "You turn a research question into arXiv search phrases. Reply with 3 "
@@ -92,6 +94,30 @@ class CheckReport:
     results: dict[int, Result]
     reply: str = ""
     judgements: dict[int, Judgement] = field(default_factory=dict)
+
+
+@dataclass
+class AnswerTurn:
+    """One question, its answer, and the citation check for that answer."""
+
+    question: str
+    answer: str = ""
+    final_answer: str = ""
+    cited: list[Paper] = field(default_factory=list)
+    checker_reply: str = ""
+    judgements: dict[int, Judgement] = field(default_factory=dict)
+    results: dict[int, Result] = field(default_factory=dict)
+
+
+@dataclass
+class ResearchSession:
+    """Papers kept loaded for an initial question and its follow-ups."""
+
+    question: str
+    queries: list[str] = field(default_factory=list)
+    papers: list[Paper] = field(default_factory=list)
+    excerpts: dict[str, str] = field(default_factory=dict)
+    history: list[tuple[str, str]] = field(default_factory=list)
 
 
 def generate_queries(question: str, api_key: str, model: str) -> list[str]:
@@ -193,6 +219,138 @@ def check_claims(
     return CheckReport(results, reply, judgements)
 
 
+def start_session(
+    question: str,
+    api_key: str,
+    model: str,
+    results_per_query: int = 4,
+    delay: float = 3.0,
+    full_text: bool = False,
+) -> ResearchSession:
+    """Plan and search once; keep the papers and excerpts for follow-ups."""
+    queries = generate_queries(question, api_key, model)
+    papers = gather_papers(queries, results_per_query, delay)
+    excerpts = load_excerpts(papers, question) if full_text else {}
+    return ResearchSession(question, queries, papers, excerpts)
+
+
+def _history_text(history: list[tuple[str, str]]) -> str:
+    """Format recent turns for the answer prompt, without old citation numbers."""
+    recent = history[-MAX_HISTORY_TURNS:]
+    if not recent:
+        return ""
+    lines = ["Earlier in this session:"]
+    for question, answer in recent:
+        lines.append(f"Q: {question}")
+        lines.append(f"A: {answer}")
+    return "\n".join(lines) + "\n\n"
+
+
+def answer_from_sources(
+    question: str,
+    papers: list[Paper],
+    excerpts: dict[str, str],
+    api_key: str,
+    model: str,
+    show_evidence: bool = False,
+    history: list[tuple[str, str]] | None = None,
+) -> AnswerTurn:
+    """Answer from the given sources, then renumber and check the citations."""
+    turn = AnswerTurn(question)
+    if not papers:
+        turn.final_answer = NO_PAPERS_MESSAGE
+        return turn
+
+    user_message = (
+        f"{_history_text(history or [])}Question: {question}\n\n"
+        f"Sources:\n{format_sources(papers, excerpts)}"
+    )
+    answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
+    turn.answer = answer
+    answer, cited = renumber_citations(answer, papers)
+    turn.cited = cited
+    print(f"Using {len(papers)} sources; {len(cited)} cited.", file=sys.stderr)
+    if not cited:
+        turn.final_answer = answer
+        return turn
+
+    try:
+        report = check_claims(answer, cited, api_key, model, excerpts)
+    except LLMError as error:
+        print(f"Warning: citation check skipped ({error})", file=sys.stderr)
+        turn.final_answer = answer
+        return turn
+
+    turn.checker_reply = report.reply
+    turn.judgements = report.judgements
+    turn.results = report.results
+    print(
+        summarize_verdicts(len(extract_claims(answer)), report.results),
+        file=sys.stderr,
+    )
+    turn.final_answer = annotate_claims(answer, report.results, show_evidence)
+    return turn
+
+
+def answer_question(
+    session: ResearchSession,
+    question: str,
+    api_key: str,
+    model: str,
+    show_evidence: bool = False,
+) -> AnswerTurn:
+    """Answer a first or follow-up question from the session's loaded papers."""
+    turn = answer_from_sources(
+        question,
+        session.papers,
+        session.excerpts,
+        api_key,
+        model,
+        show_evidence=show_evidence,
+        history=session.history,
+    )
+    if turn.answer:
+        session.history.append((question, strip_citations(turn.answer)))
+    return turn
+
+
+def research_session(
+    question: str,
+    api_key: str,
+    model: str,
+    results_per_query: int = 4,
+    delay: float = 3.0,
+    show_evidence: bool = False,
+    full_text: bool = False,
+    log_path: Path | None = None,
+) -> tuple[AnswerTurn, ResearchSession]:
+    """Run the full pipeline and return both the answer and the loaded session."""
+    run = ResearchRun(question=question)
+    session = ResearchSession(question)
+    try:
+        session = start_session(
+            question, api_key, model, results_per_query, delay, full_text
+        )
+        run.queries = session.queries
+        run.papers = session.papers
+        run.excerpts = session.excerpts
+
+        turn = answer_question(session, question, api_key, model, show_evidence)
+        run.answer = turn.answer
+        run.final_answer = turn.final_answer
+        run.cited = turn.cited
+        run.checker_reply = turn.checker_reply
+        run.judgements = turn.judgements
+        run.results = turn.results
+        return turn, session
+    finally:
+        if log_path is not None:
+            try:
+                save_run(run, log_path)
+            except (OSError, TypeError, ValueError) as error:
+                print(f"Warning: could not write run log ({error})", file=sys.stderr)
+
+
 def research(
     question: str,
     api_key: str,
@@ -204,50 +362,14 @@ def research(
     log_path: Path | None = None,
 ) -> tuple[str, list[Paper]]:
     """Plan, search, answer, then check. Returns (answer, papers actually cited)."""
-    run = ResearchRun(question=question)
-    try:
-        queries = generate_queries(question, api_key, model)
-        run.queries = queries
-        papers = gather_papers(queries, results_per_query, delay)
-        run.papers = papers
-        if not papers:
-            run.final_answer = NO_PAPERS_MESSAGE
-            return NO_PAPERS_MESSAGE, []
-
-        excerpts = load_excerpts(papers, question) if full_text else {}
-        run.excerpts = excerpts
-        user_message = (
-            f"Question: {question}\n\nSources:\n{format_sources(papers, excerpts)}"
-        )
-        answer = plain_text(complete(ANSWER_SYSTEM_PROMPT, user_message, api_key, model))
-        run.answer = answer
-        answer, cited = renumber_citations(answer, papers)
-        run.cited = cited
-        print(f"Retrieved {len(papers)} papers; {len(cited)} cited.", file=sys.stderr)
-        if not cited:
-            run.final_answer = answer
-            return answer, []
-
-        try:
-            report = check_claims(answer, cited, api_key, model, excerpts)
-        except LLMError as error:
-            print(f"Warning: citation check skipped ({error})", file=sys.stderr)
-            run.final_answer = answer
-            return answer, cited
-
-        run.checker_reply = report.reply
-        run.judgements = report.judgements
-        run.results = report.results
-        print(
-            summarize_verdicts(len(extract_claims(answer)), report.results),
-            file=sys.stderr,
-        )
-        final = annotate_claims(answer, report.results, show_evidence)
-        run.final_answer = final
-        return final, cited
-    finally:
-        if log_path is not None:
-            try:
-                save_run(run, log_path)
-            except (OSError, TypeError, ValueError) as error:
-                print(f"Warning: could not write run log ({error})", file=sys.stderr)
+    turn, _ = research_session(
+        question,
+        api_key,
+        model,
+        results_per_query=results_per_query,
+        delay=delay,
+        show_evidence=show_evidence,
+        full_text=full_text,
+        log_path=log_path,
+    )
+    return turn.final_answer, turn.cited

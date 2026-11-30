@@ -11,6 +11,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Download paper PDFs and extract their text
 - Summarize papers with an LLM (Groq)
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
+- Ask follow-up questions in the same session with `--follow-up`, reusing the loaded sources
 - Read keyword-selected passages from the top two papers with `--full-text`
 - Save a JSON record of each `--ask` run with `--log`
 - Measure retrieval and citation quality on a small golden question set
@@ -68,6 +69,10 @@ Ask a research question:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?"
 
+Keep the papers loaded and ask follow-up questions:
+
+    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --follow-up
+
 Read the top papers' full text as well, and show the verified quotes:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence
@@ -102,6 +107,7 @@ Run `python -m researchos.main --help` for all options.
 5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
 6. With `--show-evidence`, verified quotes are printed under each cited line.
 7. With `--log`, the whole run is saved to `data/runs/` as JSON: search phrases, retrieved papers, full-text excerpts, raw answer, checker reply, parsed judgements, and final verdicts.
+8. With `--follow-up`, the papers stay loaded. Each follow-up is answered from the same source set, with the last two question/answer turns as context. Each turn is citation-checked and its sources are printed. Press Enter on an empty line (or type `exit`) to leave. Follow-ups do not search arXiv again, so they stay fast and grounded in the original papers.
 
 ## Evaluation
 
@@ -130,6 +136,8 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
 - Run logs contain full abstracts and excerpts; review them before sharing.
+- Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
+- Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
 - The evaluation set is small but now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
 - arXiv relevance search can bury canonical papers whose titles are reused by many newer papers. For example, an exact-title search for “Attention Is All You Need” or “Generative Adversarial Networks” did not return the original paper in the top four; the golden set uses more specific topic queries instead.
 - arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.

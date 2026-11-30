@@ -13,8 +13,14 @@ from researchos.models import Paper
 from researchos.processing.pdf_text import extract_text_to_file
 from researchos.processing.summarizer import summarize_paper
 from researchos.storage.json_store import default_save_path, load_papers, save_papers
-from researchos.storage.run_store import default_run_path
-from researchos.agents.research_agent import research
+from researchos.storage.run_store import ResearchRun, default_run_path, save_run
+from researchos.agents.research_agent import (
+    AnswerTurn,
+    ResearchSession,
+    answer_question,
+    research,
+    research_session,
+)
 
 ABSTRACT_PREVIEW_CHARS = 300
 MAX_AUTHORS_SHOWN = 3
@@ -141,7 +147,83 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --ask: save the run details to data/runs/",
     )
+    parser.add_argument(
+        "--follow-up",
+        action="store_true",
+        help="with --ask: keep sources loaded and answer follow-up questions",
+    )
     return parser
+
+
+def print_sources(papers: list[Paper]) -> None:
+    """Print the numbered sources for one answer."""
+    if not papers:
+        return
+    print("\nSources:")
+    for number, paper in enumerate(papers, start=1):
+        print(f"[{number}] {paper.title}\n    {paper.url}")
+
+
+def save_turn_log(session: ResearchSession, turn: AnswerTurn, path: Path) -> None:
+    """Save one follow-up turn as a normal run log."""
+    run = ResearchRun(
+        question=turn.question,
+        queries=session.queries,
+        papers=session.papers,
+        excerpts=session.excerpts,
+        answer=turn.answer,
+        final_answer=turn.final_answer,
+        cited=turn.cited,
+        checker_reply=turn.checker_reply,
+        judgements=turn.judgements,
+        results=turn.results,
+    )
+    save_run(run, path)
+
+
+def follow_up_loop(
+    session: ResearchSession, show_evidence: bool = False, log: bool = False
+) -> int:
+    """Read follow-up questions until the user enters an empty line or quits."""
+    print(
+        "\nFollow-up mode: sources stay loaded. Press Enter on an empty line to exit.",
+        file=sys.stderr,
+    )
+    while True:
+        try:
+            question = input("Follow-up: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print(file=sys.stderr)
+            break
+        if not question or question.lower() in {"exit", "quit"}:
+            break
+
+        try:
+            turn = answer_question(
+                session,
+                question,
+                GROQ_API_KEY,
+                GROQ_MODEL,
+                show_evidence=show_evidence,
+            )
+        except LLMError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            continue
+        except KeyboardInterrupt:
+            print(file=sys.stderr)
+            break
+
+        print()
+        print(turn.final_answer)
+        print_sources(turn.cited)
+        if log:
+            path = default_run_path(question)
+            try:
+                save_turn_log(session, turn, path)
+                print(f"Run log: {path}", file=sys.stderr)
+            except (OSError, TypeError, ValueError) as error:
+                print(f"Warning: could not write run log ({error})", file=sys.stderr)
+    return 0
 
 
 def ask_command(
@@ -149,6 +231,7 @@ def ask_command(
     show_evidence: bool = False,
     full_text: bool = False,
     log: bool = False,
+    follow_up: bool = False,
 ) -> int:
     """Answer a research question with a cited synthesis of arXiv papers."""
     if not (GROQ_API_KEY and GROQ_MODEL):
@@ -157,6 +240,32 @@ def ask_command(
             file=sys.stderr,
         )
         return 1
+
+    if follow_up:
+        research_kwargs = {}
+        if log:
+            log_path = default_run_path(question)
+            print(f"Run log: {log_path}", file=sys.stderr)
+            research_kwargs["log_path"] = log_path
+        try:
+            turn, session = research_session(
+                question,
+                GROQ_API_KEY,
+                GROQ_MODEL,
+                show_evidence=show_evidence,
+                full_text=full_text,
+                **research_kwargs,
+            )
+        except (LLMError, requests.RequestException) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+
+        print(turn.final_answer)
+        print_sources(turn.cited)
+        if not session.papers:
+            return 0
+        return follow_up_loop(session, show_evidence, log)
+
     research_kwargs = {}
     if log:
         log_path = default_run_path(question)
@@ -172,17 +281,19 @@ def ask_command(
         return 1
 
     print(answer)
-    if papers:
-        print("\nSources:")
-        for number, paper in enumerate(papers, start=1):
-            print(f"[{number}] {paper.title}\n    {paper.url}")
+    print_sources(papers)
     return 0
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.follow_up and not args.ask:
+        parser.error("--follow-up requires --ask")
     if args.ask:
-        return ask_command(args.ask, args.show_evidence, args.full_text, args.log)
+        return ask_command(
+            args.ask, args.show_evidence, args.full_text, args.log, args.follow_up
+        )
 
     if args.summarize and not (GROQ_API_KEY and GROQ_MODEL):
         print(

@@ -1,7 +1,7 @@
 # ResearchOS — Current Status
 
-Snapshot date: **2026-11-30**. Branch: `main`. HEAD: `24d8946` (Expand golden set
-across research domains). Working tree: **dirty** (follow-up feature uncommitted).
+Snapshot date: **2026-11-30**. Branch: `main`. HEAD: follow-up completion commit
+(directly after documentation commit `ee1c1ca`). Working tree: **clean**.
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -12,10 +12,11 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **130 passed** (`python -m pytest -q`, 0.13 s, exit 0) on 2026-11-30.
-- Live network/LLM paths were **not** exercised during this audit; verification was
-  code inspection plus the offline test suite.
-- The newest feature (follow-up sessions) exists only in the working tree.
+- Test suite: **138 passed** (`python -m pytest -q`, 0.15 s, exit 0) on 2026-11-30.
+- Follow-up mode (`--follow-up`) is committed and covered by 14 tests, including
+  error and exit paths.
+- Live network/LLM paths were **not** exercised; verification was code inspection
+  plus the offline test suite.
 
 ## 2. Implemented and tested
 
@@ -37,14 +38,15 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | Save/load search results as JSON | `storage/json_store.py` | `tests/test_json_store.py` |
 | CLI flags, output, exit codes | `main.py` | `tests/test_main.py` |
 | Golden-set recall and verdict metrics | `evaluation.py` | `tests/test_evaluation.py` |
-| Interactive follow-ups reusing loaded sources | `main.py`, `agents/research_agent.py` | `tests/test_main.py`, `tests/test_research_agent.py` (uncommitted) |
+| Interactive follow-ups reusing loaded sources | `main.py`, `agents/research_agent.py` | `tests/test_main.py`, `tests/test_research_agent.py` |
 
 ## 3. Partially implemented / needs verification
 
 | Item | State |
 |---|---|
-| Follow-up sessions | Code + 6 tests exist, **uncommitted**; no live run recorded; no test for error/exit paths beyond the happy path |
-| `--answers` evaluation baseline | Harness exists; no recorded baseline in docs (no run performed here) |
+| Live follow-up run | Logic and error paths are tested with fakes; no real two-turn session recorded (TD-02) |
+| Follow-up log semantics | Logs store session-wide papers/queries per turn; decision still open (TD-04, KI-14) |
+| `--answers` evaluation baseline | Harness exists; no recorded baseline in docs (no run performed) |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Citation checker accuracy | Works, but demonstrably both lenient and harsh; no quantitative calibration |
 | Model selection | `GROQ_MODEL` is free text in `.env`; no pinned/tested model, no model metadata in run logs |
@@ -65,34 +67,33 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 130 passed, exit 0 |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 130 test functions in 13 files |
+| Full test suite | `python -m pytest -q` | 138 passed, exit 0 |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 138 test functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
-| Repo history | `git log --oneline` | 20 commits, HEAD `24d8946` |
-| Working tree | `git status --short` | 7 modified tracked files, uncommitted |
+| Repo history | `git log --oneline` | Documentation commit plus follow-up completion commit |
+| Working tree | `git status --short` | clean after the follow-up commit |
 
 Not run: live arXiv search, live Groq calls, `--ask`, `--follow-up`, evaluation
 runs, download/extract against real PDFs. Do not treat those paths as verified.
 
 ## 6. Documentation state
 
-Created in this audit: `AGENTS.md`, rewritten `context.md`, `IMPLEMENTATION_PLAN.md`,
-`CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and the `docs/` set
-including five ADRs. `README.md` was already accurate for the follow-up feature in
-the working tree (it is one of the modified files).
+Committed in `ee1c1ca`: `AGENTS.md`, rewritten `context.md`,
+`IMPLEMENTATION_PLAN.md`, `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`,
+`TODO.md`, and the `docs/` set including five ADRs. Status files were updated again
+with the follow-up completion.
 
 ## 7. Current risks
 
-1. **Uncommitted work**: a machine loss would lose follow-up mode and its tests.
-2. **Untested live paths**: unit tests use fakes; provider/API drift could break usage.
-3. **Evaluation blind spot**: retrieval is measured; answer coverage is not.
-4. **Docs drift**: `context.md` previously tracked steps; that history now lives in
-   `CHANGELOG.md`. Keep status files current or they lose trust.
-5. **Credential coupling**: evaluation refuses to start without Groq keys even for
+1. **Untested live paths**: unit tests use fakes; provider/API drift could break usage.
+2. **Evaluation blind spot**: retrieval is measured; answer coverage is not.
+3. **Log semantics**: follow-up logs can be misread as per-turn retrieval.
+4. **Credential coupling**: evaluation refuses to start without Groq keys even for
    fixed-query retrieval runs that make no LLM call.
+5. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Commit the follow-up feature after a live smoke test (Phase 1 in
-`IMPLEMENTATION_PLAN.md`), then add the missing follow-up error-path tests. This
-restores a clean tree and a known-good baseline before retrieval work.
+Run a live two-turn `--follow-up` smoke test and record the transcript (TD-02), then
+settle follow-up log semantics (TD-04). After that, begin Phase 2 with author/title-aware
+arXiv search (TD-11).

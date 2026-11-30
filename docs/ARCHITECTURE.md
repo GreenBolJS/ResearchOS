@@ -92,6 +92,8 @@ papers, excerpts, and a history of `(question, answer_without_citations)` pairs.
   as context, renumbers and checks the new answer, and appends to history.
 - Follow-ups **never** search arXiv or load new full text. If the sources do not
   cover the new topic, the prompt requires the model to say so.
+- The loop ends on an empty line, `exit`, `quit`, EOF, or Ctrl-C (at the prompt or
+  during an answer). `LLMError` prints an error and keeps the session alive.
 - `research()` remains the one-shot API: it calls `research_session()` and returns
   `(final_answer, cited_papers)`, preserving its old signature.
 

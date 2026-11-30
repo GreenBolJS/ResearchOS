@@ -10,6 +10,7 @@ from researchos.agents.citations import (
     parse_quotes,
     quote_in_text,
     renumber_citations,
+    strip_citations,
     summarize_verdicts,
 )
 from researchos.models import Paper
@@ -58,6 +59,10 @@ def test_renumber_drops_citations_to_missing_sources():
 def test_extract_claims_returns_only_cited_lines():
     answer = "Intro line.\n1. First [1].\n2. Second.\n3. Third [2]."
     assert extract_claims(answer) == ["1. First [1].", "3. Third [2]."]
+
+
+def test_strip_citations_removes_markers_but_keeps_prose():
+    assert strip_citations("A [1]. B [2, 3].") == "A. B."
 
 
 def test_parse_quotes_reads_one_quote_per_source():

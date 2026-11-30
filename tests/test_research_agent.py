@@ -216,3 +216,64 @@ def test_research_logs_run_when_check_fails(monkeypatch, tmp_path):
     assert data["final_answer"] == "Claim [1]."
     assert data["checker_reply"] == ""
     assert data["results"] == {}
+
+
+def test_follow_up_reuses_loaded_papers_and_adds_history(monkeypatch):
+    calls = install_fakes(
+        monkeypatch, "Claim [1].", check_reply=f'1|SUPPORTED|[1] "{QUOTE_A}"'
+    )
+    searches = []
+    original_search = research_agent.search_arxiv
+
+    def recording_search(query, max_results, match):
+        searches.append(query)
+        return original_search(query, max_results, match)
+
+    monkeypatch.setattr(research_agent, "search_arxiv", recording_search)
+
+    turn, session = research_agent.research_session("first question", "k", "m", delay=0)
+    assert turn.final_answer == "Claim [1]."
+    assert len(session.papers) == 3
+    assert len(searches) == 2
+
+    follow_up = research_agent.answer_question(session, "second question", "k", "m")
+
+    assert follow_up.final_answer == "Claim [1]."
+    assert len(searches) == 2  # follow-ups do not search arXiv again
+    prompts = [
+        user for system, user in calls if system == research_agent.ANSWER_SYSTEM_PROMPT
+    ]
+    assert "Earlier in this session" not in prompts[0]
+    assert "Earlier in this session" in prompts[1]
+    assert "Q: first question" in prompts[1]
+    assert "A: Claim." in prompts[1]
+    assert session.history == [
+        ("first question", "Claim."),
+        ("second question", "Claim."),
+    ]
+
+
+def test_answer_question_without_papers_returns_message():
+    session = research_agent.ResearchSession("empty")
+    turn = research_agent.answer_question(session, "anything", "k", "m")
+    assert turn.final_answer == research_agent.NO_PAPERS_MESSAGE
+    assert turn.cited == []
+
+
+def test_follow_up_history_keeps_only_the_last_two_turns(monkeypatch):
+    calls = install_fakes(
+        monkeypatch, "Claim [1].", check_reply=f'1|SUPPORTED|[1] "{QUOTE_A}"'
+    )
+    _, session = research_agent.research_session("q0", "k", "m", delay=0)
+
+    for question in ("q1", "q2", "q3"):
+        research_agent.answer_question(session, question, "k", "m")
+
+    prompts = [
+        user for system, user in calls if system == research_agent.ANSWER_SYSTEM_PROMPT
+    ]
+    last_prompt = prompts[-1]
+    assert "Q: q0" not in last_prompt
+    assert "Q: q1" in last_prompt
+    assert "Q: q2" in last_prompt
+    assert "Q: q3" not in last_prompt

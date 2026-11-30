@@ -1,6 +1,6 @@
 # ADR-0005: Follow-up sessions reuse loaded sources
 
-- Status: Accepted (implementation uncommitted at time of writing)
+- Status: Accepted
 - Date: 2026-11-30
 - Deciders: project owner
 
@@ -26,8 +26,9 @@ Add a session abstraction and an interactive loop:
 - The answer prompt receives the last two `(question, answer)` pairs, with citation
   markers stripped from prior answers.
 - `--follow-up` (requires `--ask`) runs a stdin loop: empty line, `exit`, `quit`,
-  EOF, or Ctrl-C ends it. Each turn is renumbered, checked, annotated, printed with
-  its own numbered sources, and logged separately when `--log` is set.
+  EOF, or Ctrl-C (at the prompt or during an answer) ends it. Each turn is
+  renumbered, checked, annotated, printed with its own numbered sources, and logged
+  separately when `--log` is set.
 
 ## Consequences
 

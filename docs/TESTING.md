@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**130 passed in 0.13 s**, exit 0, on Python 3.14.5 (2026-11-30).
+**138 passed in 0.15 s**, exit 0, on Python 3.14.5 (2026-11-30).
 
 Useful variants:
 
@@ -24,9 +24,9 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 
 | File | Tests | Focus |
 |---|---:|---|
-| `tests/test_main.py` | 25 | CLI wiring, output, flags, exit codes, follow-up loop |
+| `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 24 | Pure citation parsing, renumbering, quote verification, verdicts |
-| `tests/test_research_agent.py` | 18 | Pipeline, prompts, full text, logs, sessions |
+| `tests/test_research_agent.py` | 19 | Pipeline, prompts, full text, logs, sessions, history cap |
 | `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 12 | Golden-set loading, recall, verdict counts, CLI modes |
 | `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
@@ -68,22 +68,21 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 - Verdict precedence and annotation strings.
 - Degradation: checker failure keeps the answer; no citations skips the check;
   unparseable checker replies warn; full-text failure falls back to abstracts.
-- Follow-up happy path: no re-search, history included on later turns, sources printed
-  per turn, one log per turn.
+- Follow-up happy path and exits: no re-search, history included on later turns and
+  capped at two, sources printed per turn, one log per turn, `LLMError` continues,
+  EOF/Ctrl-C/`exit` terminate, `--follow-up` without `--ask` exits 2, no-papers
+  sessions skip the prompt.
 
 ## 5. Known coverage gaps
 
-1. Follow-up error paths: `LLMError` inside the loop (continue), `EOFError`,
-   `KeyboardInterrupt`, and `--follow-up` without `--ask` (exit code 2 is only
-   asserted as `SystemExit`, not its code).
-2. `research_session` writing a partial run log when search raises.
-3. Evaluation failure branches (per-question error recorded, summary counts failures).
-4. `--save` silently skipped with `--load`; `--show-evidence`/`--full-text`/`--log`
+1. `research_session` writing a partial run log when search raises.
+2. Evaluation failure branches (per-question error recorded, summary counts failures).
+3. `--save` silently skipped with `--load`; `--show-evidence`/`--full-text`/`--log`
    ignored without `--ask`.
-5. Timestamp-based filename collisions (two saves in the same second).
-6. Anything requiring live services: real arXiv payloads, Groq responses, real PDFs,
+4. Timestamp-based filename collisions (two saves in the same second).
+5. Anything requiring live services: real arXiv payloads, Groq responses, real PDFs,
    rate-limit behavior under sustained load.
-7. Summaries cached across model/prompt changes (no test asserts invalidation,
+6. Summaries cached across model/prompt changes (no test asserts invalidation,
    because no invalidation exists).
 
 ## 6. Adding tests

@@ -7,10 +7,8 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-01 | Commit the uncommitted follow-up feature and tests | S | `main.py`, `agents/*`, tests, README | Clean tree; 130 tests pass |
-| TD-02 | Live smoke test of `--follow-up` (two turns, sources per turn, exit) | S | — | Transcript recorded in `HANDOFF.md` |
-| TD-03 | Tests for follow-up error paths: `LLMError` continues, EOF/Ctrl-C exits, missing `--ask` exits 2 | S | `tests/test_main.py` | New tests pass |
-| TD-04 | Decide and document follow-up log semantics (session-wide vs turn-specific papers) | S | `storage/run_store.py`, docs | Documented; ADR if behavior changes |
+| TD-02 | Live two-turn smoke test of `--follow-up` | S | — | Transcript recorded in `HANDOFF.md`; no arXiv re-search on turn 2 |
+| TD-04 | Decide and document follow-up log semantics (session-wide vs turn-specific papers) | S | `storage/run_store.py`, `docs/DATABASE_SCHEMA.md` | Documented; ADR if behavior changes |
 
 ## P1 — Correctness and trust
 
@@ -60,4 +58,8 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## Closed
 
-- 2026-11-30: Documentation infrastructure created (this audit). See `CHANGELOG.md`.
+- 2026-11-30: **TD-01** — follow-up feature and tests committed; tree clean.
+- 2026-11-30: **TD-03** — follow-up error paths covered (LLM error, EOF, Ctrl-C,
+  `exit`, exit code 2, no-papers skip) and Ctrl-C during an answer exits cleanly.
+- 2026-11-30: Documentation infrastructure created and committed (`ee1c1ca`).
+  See `CHANGELOG.md`.

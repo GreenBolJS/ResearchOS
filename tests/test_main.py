@@ -1,7 +1,10 @@
+import json
+
 import pytest
 import requests
 
 from researchos import main as cli
+from researchos.agents.research_agent import AnswerTurn, ResearchSession
 from researchos.models import Paper
 from researchos.storage.json_store import save_papers
 
@@ -259,3 +262,162 @@ def test_main_ask_passes_log_path(monkeypatch, tmp_path, capsys):
     assert cli.main(["--ask", "q", "--log"]) == 0
     assert seen["log_path"] == log_path
     assert "Run log:" in capsys.readouterr().err
+
+
+def test_main_follow_up_answers_using_loaded_session(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    paper = make_paper()
+    session = ResearchSession("initial", ["q"], [paper], {})
+    first = AnswerTurn(
+        "initial",
+        answer="Initial [1].",
+        final_answer="Initial [1].",
+        cited=[paper],
+    )
+    second = AnswerTurn(
+        "more?",
+        answer="More [1].",
+        final_answer="More [1].",
+        cited=[paper],
+    )
+    monkeypatch.setattr(
+        cli, "research_session", lambda *args, **kwargs: (first, session)
+    )
+    seen = []
+
+    def fake_answer(session_arg, question, api_key, model, show_evidence=False):
+        seen.append((question, show_evidence))
+        return second
+
+    monkeypatch.setattr(cli, "answer_question", fake_answer)
+    answers = iter(["more?", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert cli.main(["--ask", "initial", "--follow-up", "--show-evidence"]) == 0
+
+    output = capsys.readouterr().out
+    assert "Initial [1]." in output
+    assert "More [1]." in output
+    assert output.count("Sources:") == 2
+    assert seen == [("more?", True)]
+
+
+def test_main_follow_up_requires_ask():
+    with pytest.raises(SystemExit):
+        cli.main(["attention", "--follow-up"])
+
+
+def test_main_follow_up_writes_one_log_per_turn(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    paper = make_paper()
+    session = ResearchSession("initial", ["q"], [paper], {})
+    first = AnswerTurn("initial", final_answer="Initial [1].", cited=[paper])
+    second = AnswerTurn(
+        "more",
+        answer="More [1].",
+        final_answer="More [1].",
+        cited=[paper],
+    )
+    monkeypatch.setattr(
+        cli, "research_session", lambda *args, **kwargs: (first, session)
+    )
+    monkeypatch.setattr(cli, "answer_question", lambda *args, **kwargs: second)
+    monkeypatch.setattr(
+        cli, "default_run_path", lambda question: tmp_path / f"{question}.json"
+    )
+    answers = iter(["more", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert cli.main(["--ask", "initial", "--follow-up", "--log"]) == 0
+
+    data = json.loads((tmp_path / "more.json").read_text())
+    assert data["question"] == "more"
+    assert data["final_answer"] == "More [1]."
+    assert data["papers"][0]["title"] == "Attention Is All You Need"
+
+
+def follow_up_session() -> ResearchSession:
+    return ResearchSession("initial", ["q"], [make_paper()], {})
+
+
+def test_follow_up_loop_continues_after_an_llm_error(monkeypatch, capsys):
+    from researchos.llm.groq_client import LLMError
+
+    calls = []
+
+    def flaky_answer(session, question, api_key, model, show_evidence=False):
+        calls.append(question)
+        if len(calls) == 1:
+            raise LLMError("rate limited")
+        return AnswerTurn(question, final_answer="Second answer [1].", cited=[make_paper()])
+
+    monkeypatch.setattr(cli, "answer_question", flaky_answer)
+    answers = iter(["first", "second", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert cli.follow_up_loop(follow_up_session()) == 0
+
+    captured = capsys.readouterr()
+    assert calls == ["first", "second"]
+    assert "rate limited" in captured.err
+    assert "Second answer [1]." in captured.out
+
+
+def test_follow_up_loop_exits_on_eof(monkeypatch):
+    def raise_eof(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", raise_eof)
+    assert cli.follow_up_loop(follow_up_session()) == 0
+
+
+def test_follow_up_loop_exits_on_ctrl_c_at_the_prompt(monkeypatch):
+    def raise_interrupt(prompt=""):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", raise_interrupt)
+    assert cli.follow_up_loop(follow_up_session()) == 0
+
+
+def test_follow_up_loop_exits_on_ctrl_c_during_an_answer(monkeypatch):
+    def raise_interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "answer_question", raise_interrupt)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "a question")
+    assert cli.follow_up_loop(follow_up_session()) == 0
+
+
+def test_follow_up_loop_exits_on_exit_keyword(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "answer_question", lambda *a, **k: calls.append(1))
+    monkeypatch.setattr("builtins.input", lambda prompt="": "exit")
+
+    assert cli.follow_up_loop(follow_up_session()) == 0
+    assert calls == []
+
+
+def test_main_follow_up_without_ask_exits_with_code_two():
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["attention", "--follow-up"])
+    assert excinfo.value.code == 2
+
+
+def test_main_follow_up_with_no_papers_skips_the_prompt(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(cli, "GROQ_MODEL", "model")
+    monkeypatch.setattr(
+        cli,
+        "research_session",
+        lambda *args, **kwargs: (AnswerTurn("q", final_answer="No papers."), ResearchSession("q")),
+    )
+
+    def must_not_prompt(prompt=""):
+        raise AssertionError("follow-up prompt should not run without papers")
+
+    monkeypatch.setattr("builtins.input", must_not_prompt)
+
+    assert cli.main(["--ask", "q", "--follow-up"]) == 0
+    assert "No papers." in capsys.readouterr().out

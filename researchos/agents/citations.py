@@ -85,6 +85,13 @@ def extract_claims(answer: str) -> list[str]:
     return [line for line in answer.splitlines() if cited_numbers(line)]
 
 
+def strip_citations(text: str) -> str:
+    """Remove citation markers like [1] or [2, 3], leaving readable prose."""
+    cleaned = CITATION_GROUP.sub("", text)
+    cleaned = re.sub(r"[ \t]+([.,;:])", r"\1", cleaned)
+    return re.sub(r"(?<=\S)[ \t]{2,}", " ", cleaned)
+
+
 def parse_quotes(text: str) -> dict[int, str]:
     """Parse '[1] "quote" ; [3] "quote"' into {1: 'quote', 3: 'quote'}."""
     parts = re.split(r"\[(\d+)\]", text)  # ['', '1', ' "quote" ; ', '3', ' "quote"']

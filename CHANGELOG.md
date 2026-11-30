@@ -2,18 +2,20 @@
 
 Significant implementation and documentation changes. Newest first. This file is
 append-only: do not rewrite or delete past entries. Dates are commit dates; entries
-without a commit hash were uncommitted at the time of writing.
+without a commit hash are not yet part of a dated release section.
 
 Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 
 ## Unreleased
 
 ### Added
-- Follow-up sessions: `--ask ... --follow-up` keeps the initial papers and excerpts
-  loaded, answers further questions from the same sources, carries the last two
-  turns as context, prints sources per turn, and logs each turn when `--log` is set.
-  (`researchos/main.py`, `researchos/agents/research_agent.py`,
-  `researchos/agents/citations.py`; 6 new tests)
+- Follow-up sessions (step 19): `--ask ... --follow-up` keeps the initial papers and
+  excerpts loaded, answers further questions from the same sources, carries the last
+  two turns as context, prints sources per turn, and logs each turn when `--log` is
+  set. (`researchos/main.py`, `researchos/agents/research_agent.py`,
+  `researchos/agents/citations.py`; 14 tests cover the feature and its error paths)
+- Graceful exits from follow-up mode on empty input, `exit`/`quit`, EOF, and Ctrl-C
+  at the prompt or during an answer.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,

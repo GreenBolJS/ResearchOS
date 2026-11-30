@@ -11,10 +11,11 @@ understand *why* without chat history. ADRs are append-only: supersede, do not r
 | [0002](ADR-0002-json-file-storage.md) | JSON files as the persistence layer | Accepted | 2026-11-30 |
 | [0003](ADR-0003-single-groq-client.md) | One Groq client module for all LLM calls | Accepted | 2026-11-30 |
 | [0004](ADR-0004-quote-verified-citations.md) | Code-verified citation quotes | Accepted | 2026-11-30 |
-| [0005](ADR-0005-follow-up-sessions.md) | Follow-up sessions reuse loaded sources | Accepted (uncommitted) | 2026-11-30 |
+| [0005](ADR-0005-follow-up-sessions.md) | Follow-up sessions reuse loaded sources | Accepted | 2026-11-30 |
 
-ADRs 0001–0004 describe decisions already embodied in the code. ADR-0005 describes
-the follow-up feature present in the working tree but not yet committed.
+All five ADRs describe decisions embodied in the committed code. ADRs 0001–0004 were
+reconstructed from the existing implementation and history; ADR-0005 records the
+follow-up feature completed in the same session.
 
 ## When to write one
 
