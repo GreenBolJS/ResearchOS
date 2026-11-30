@@ -45,6 +45,8 @@ Written by `save_run()` from a `ResearchRun` record. Present only with `--log`
 | Field | Type | Notes |
 |---|---|---|
 | `question` | string | The question for this run/turn |
+| `model` | string | Value of `GROQ_MODEL` used for this run |
+| `package_version` | string | `researchos.__version__` at write time |
 | `started_at` | string | UTC ISO-8601 seconds |
 | `queries` | list[string] | Generated or fixed search phrases |
 | `papers` | list[Paper] | All retrieved/loaded papers for the run |
@@ -55,12 +57,15 @@ Written by `save_run()` from a `ResearchRun` record. Present only with `--log`
 | `checker_reply` | string | Raw checker reply (`""` if check skipped) |
 | `judgements` | object | `{"1": {"verdict": ..., "quotes": {"1": "..."}}}` |
 | `results` | object | `{"1": {"verdict": ..., "reason": ..., "evidence": [[1, "..."]]}}` |
+| `unchecked_claims` | list[object] | Claims the checker did not judge: `[{"number": 2, "claim": "2. ..."}]` |
 
 Example (abridged):
 
 ```json
 {
   "question": "What reduces over-smoothing?",
+  "model": "model-name-here",
+  "package_version": "0.1.0",
   "started_at": "2026-11-30T00:51:26+00:00",
   "queries": ["over-smoothing graph neural", "..."],
   "papers": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
@@ -70,7 +75,8 @@ Example (abridged):
   "cited": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
   "checker_reply": "1|SUPPORTED|[1] \"exact quote\"",
   "judgements": {"1": {"verdict": "SUPPORTED", "quotes": {"1": "exact quote"}}},
-  "results": {"1": {"verdict": "SUPPORTED", "reason": "", "evidence": [[1, "exact quote"]]}}
+  "results": {"1": {"verdict": "SUPPORTED", "reason": "", "evidence": [[1, "exact quote"]]}},
+  "unchecked_claims": [{"number": 2, "claim": "2. A claim the checker skipped [1]."}]
 }
 ```
 
@@ -80,6 +86,9 @@ Notes:
 - In follow-up mode, a turn's log intentionally records the session-wide `queries`
   and all session `papers` (no retrieval happens per turn); `cited` and the verdict
   fields are turn-specific. See ADR-0005.
+- `unchecked_claims` is empty when every cited claim was judged. It names the claim
+  number and the exact claim line, so a partial checker reply is visible after the
+  terminal scrolls away.
 - Logs contain full abstracts and excerpts. Treat them as potentially sensitive
   research content and review before sharing.
 - Logs never contain `GROQ_API_KEY`.
@@ -126,6 +135,8 @@ tuple of `(source number, verified quote)`.
 ## 8. Compatibility rules
 
 - Never change the meaning of an existing run-log field; add new fields instead.
+- `model`, `package_version`, and `unchecked_claims` are additive fields (2026-12-01);
+  older logs simply lack them.
 - If `Paper` gains a field, update `load_papers()` and the search-file format
   together, and keep old files loadable (default missing values).
 - Caches are disposable; schemas there need no migration.

@@ -94,6 +94,7 @@ class CheckReport:
     results: dict[int, Result]
     reply: str = ""
     judgements: dict[int, Judgement] = field(default_factory=dict)
+    unchecked_claims: list[tuple[int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -107,6 +108,7 @@ class AnswerTurn:
     checker_reply: str = ""
     judgements: dict[int, Judgement] = field(default_factory=dict)
     results: dict[int, Result] = field(default_factory=dict)
+    unchecked_claims: list[tuple[int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -216,7 +218,19 @@ def check_claims(
             file=sys.stderr,
         )
     results = apply_evidence(claims, sources, judgements, extra_text=excerpts)
-    return CheckReport(results, reply, judgements)
+    unchecked = [
+        (number, claim)
+        for number, claim in enumerate(claims, start=1)
+        if number not in results
+    ]
+    if unchecked:
+        numbers = ", ".join(str(number) for number, _ in unchecked)
+        print(
+            f"Warning: checker judged {len(claims) - len(unchecked)} of "
+            f"{len(claims)} claims; unchecked: {numbers}",
+            file=sys.stderr,
+        )
+    return CheckReport(results, reply, judgements, unchecked)
 
 
 def start_session(
@@ -284,6 +298,7 @@ def answer_from_sources(
     turn.checker_reply = report.reply
     turn.judgements = report.judgements
     turn.results = report.results
+    turn.unchecked_claims = report.unchecked_claims
     print(
         summarize_verdicts(len(extract_claims(answer)), report.results),
         file=sys.stderr,
@@ -325,7 +340,7 @@ def research_session(
     log_path: Path | None = None,
 ) -> tuple[AnswerTurn, ResearchSession]:
     """Run the full pipeline and return both the answer and the loaded session."""
-    run = ResearchRun(question=question)
+    run = ResearchRun(question=question, model=model)
     session = ResearchSession(question)
     try:
         session = start_session(
@@ -342,6 +357,7 @@ def research_session(
         run.checker_reply = turn.checker_reply
         run.judgements = turn.judgements
         run.results = turn.results
+        run.unchecked_claims = turn.unchecked_claims
         return turn, session
     finally:
         if log_path is not None:

@@ -23,10 +23,12 @@ Observed in earlier runs: lenient on multi-citation lines, harsh on non-verbatim
 quotes, and occasionally accepting paraphrases. A rejected quote is not shown in the
 terminal (it is in the run log when `--log` is used). Fix tracked as TD-08.
 
-### KI-04 — Unparseable checker replies silently reduce coverage (medium)
-If the checker returns prose instead of `n|VERDICT|QUOTES` lines,
-`parse_judgements()` returns nothing, a warning with the reply prefix is printed, and
-claims are left unchecked. There is no per-claim warning. Fix tracked as TD-09.
+### KI-04 — Partial checker replies reduce coverage (low, now visible)
+If the checker returns prose, or fewer `n|VERDICT|QUOTES` lines than there are claims,
+`parse_judgements()` leaves some claims unjudged. Since 2026-12-01 the CLI prints
+`Warning: checker judged X of Y claims; unchecked: 2, 4` and the run log records
+`unchecked_claims` with each number and claim text. The claims are still unjudged;
+this is a reporting fix, not a parsing guarantee. TD-09 closed.
 
 ### KI-05 — Answers can overreach the source's setting (medium)
 The prompt requires naming a setting when a result is domain-specific, but a

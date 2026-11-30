@@ -344,6 +344,9 @@ def test_main_follow_up_writes_one_log_per_turn(monkeypatch, tmp_path):
     ]
     # Cited papers and verdicts are turn-specific.
     assert [paper["title"] for paper in data["cited"]] == ["Attention Is All You Need"]
+    assert data["model"] == "model"
+    assert data["package_version"]
+    assert data["unchecked_claims"] == []
 
 
 def follow_up_session() -> ResearchSession:

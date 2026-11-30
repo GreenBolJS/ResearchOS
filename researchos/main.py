@@ -168,6 +168,7 @@ def save_turn_log(session: ResearchSession, turn: AnswerTurn, path: Path) -> Non
     """Save one follow-up turn as a normal run log."""
     run = ResearchRun(
         question=turn.question,
+        model=GROQ_MODEL,
         queries=session.queries,
         papers=session.papers,
         excerpts=session.excerpts,
@@ -177,6 +178,7 @@ def save_turn_log(session: ResearchSession, turn: AnswerTurn, path: Path) -> Non
         checker_reply=turn.checker_reply,
         judgements=turn.judgements,
         results=turn.results,
+        unchecked_claims=turn.unchecked_claims,
     )
     save_run(run, path)
 

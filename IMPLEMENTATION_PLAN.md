@@ -29,7 +29,7 @@ semantics are decided and locked by a test.
 
 | ID | Work | Depends on | Acceptance | Status |
 |---|---|---|---|---|
-| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (138 tests) |
+| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (139 tests today) |
 | P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
 | P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
@@ -60,7 +60,7 @@ experiments with recorded numbers, not guarantees.
 | P3.1 | Answer-coverage metric: did the answer use the expected papers? | Phase 2 | `evaluation.py` reports coverage; baseline recorded |
 | P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | Numbers in `docs/EVALUATION.md`, with date and model name |
 | P3.3 | Improve full-text passage selection (section-aware, not only keyword overlap) | — | Excerpts come from method/results more often; measured on sample questions |
-| P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | Tests for malformed replies; no silent no-op |
+| P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | **Partial:** unchecked claims are named and logged (2026-12-01); rejected quotes still hidden (TD-08) |
 
 **Constraint:** the checker is an LLM; improvements must be measured, not asserted.
 

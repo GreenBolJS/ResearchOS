@@ -110,7 +110,7 @@ papers, excerpts, and a history of `(question, answer_without_citations)` pairs.
 | Groq 429 | Wait 25 s, retry twice, then `LLMError` |
 | Groq non-200 | `LLMError` with status and response prefix |
 | Citation check fails | Answer shown with a warning; run still logged |
-| Checker reply unparseable | Warning with reply prefix; claims become unchecked |
+| Checker reply unparseable or partial | Warning names the unchecked claim numbers; run log records `unchecked_claims` |
 | Run log write fails | Warning only; command still succeeds |
 
 User-facing results go to stdout. Progress, warnings, and errors go to stderr.

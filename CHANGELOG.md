@@ -16,6 +16,12 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   `researchos/agents/citations.py`; 14 tests cover the feature and its error paths)
 - Graceful exits from follow-up mode on empty input, `exit`/`quit`, EOF, and Ctrl-C
   at the prompt or during an answer.
+- Checker coverage reporting: when the checker judges fewer claims than were cited,
+  the CLI names the unchecked claim numbers and the run log records
+  `unchecked_claims` with each number and claim text.
+- Run logs record `model` (from `GROQ_MODEL`) and `package_version`, so runs under
+  different models are comparable.
+- `researchos.__version__ = "0.1.0"`, used for run-log provenance.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,
@@ -33,7 +39,7 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Live two-turn `--follow-up` run on 2026-12-01 local: exit 0, 12 sources retrieved
   once and reused, no re-search on the follow-up, both run logs written. The run
   exposed partial checker parsing (3 of 6 claims unchecked), tracked as TD-09.
-- Test suite: 138 passed.
+- Test suite: 139 passed (138 at live-run time; one coverage test added after).
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

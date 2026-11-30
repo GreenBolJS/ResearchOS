@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**138 passed in 0.15 s**, exit 0, on Python 3.14.5 (2026-11-30).
+**139 passed in 0.16 s**, exit 0, on Python 3.14.5 (2026-11-30).
 
 Useful variants:
 
@@ -26,7 +26,7 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 |---|---:|---|
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 24 | Pure citation parsing, renumbering, quote verification, verdicts |
-| `tests/test_research_agent.py` | 19 | Pipeline, prompts, full text, logs, sessions, history cap |
+| `tests/test_research_agent.py` | 20 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage |
 | `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 12 | Golden-set loading, recall, verdict counts, CLI modes |
 | `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
@@ -72,6 +72,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
   capped at two, sources printed per turn, one log per turn, `LLMError` continues,
   EOF/Ctrl-C/`exit` terminate, `--follow-up` without `--ask` exits 2, no-papers
   sessions skip the prompt.
+- Checker coverage: a partial reply names the unchecked claim numbers and persists
+  them as `unchecked_claims`; run logs record `model` and `package_version`.
 
 ## 5. Known coverage gaps
 

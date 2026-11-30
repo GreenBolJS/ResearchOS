@@ -1,5 +1,6 @@
 import json
 
+from researchos import __version__
 from researchos.agents import research_agent
 from researchos.agents.research_agent import generate_queries, research
 from researchos.llm.groq_client import LLMError
@@ -144,6 +145,24 @@ def test_research_warns_when_checker_reply_cannot_be_parsed(monkeypatch, capsys)
     assert "I think these look fine." in err
 
 
+def test_research_names_unchecked_claims_and_logs_them(monkeypatch, capsys, tmp_path):
+    answer = "Intro.\n1. First claim [1].\n2. Second claim [2]."
+    reply = f'1|SUPPORTED|[1] "{QUOTE_A}"'  # no judgement for claim 2
+    install_fakes(monkeypatch, answer, check_reply=reply)
+    log_path = tmp_path / "run.json"
+
+    research("q", "k", "m", delay=0, log_path=log_path)
+
+    err = capsys.readouterr().err
+    assert "checker judged 1 of 2 claims" in err
+    assert "unchecked: 2" in err
+
+    data = json.loads(log_path.read_text())
+    assert data["unchecked_claims"] == [
+        {"number": 2, "claim": "2. Second claim [2]."}
+    ]
+
+
 SENTENCE = "the novel skip pathway halves oversmoothing error in deep graph networks"
 FULL_TEXT = "Intro filler text. " + SENTENCE + " with residual connections. " + "filler " * 300
 
@@ -203,6 +222,9 @@ def test_research_writes_run_log(monkeypatch, tmp_path):
     assert data["results"]["1"]["verdict"] == "SUPPORTED"
     assert data["results"]["1"]["evidence"] == [[1, QUOTE_A]]
     assert data["started_at"]
+    assert data["model"] == "m"
+    assert data["package_version"] == __version__
+    assert data["unchecked_claims"] == []
 
 
 def test_research_logs_run_when_check_fails(monkeypatch, tmp_path):

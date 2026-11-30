@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from researchos import __version__
 from researchos.agents.citations import Judgement, Result
 from researchos.config import RUNS_DIR
 from researchos.models import Paper
@@ -14,6 +15,8 @@ class ResearchRun:
     """Everything one --ask run did, ready to save as JSON."""
 
     question: str
+    model: str = ""
+    package_version: str = __version__
     started_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
     )
@@ -26,11 +29,14 @@ class ResearchRun:
     checker_reply: str = ""
     judgements: dict[int, Judgement] = field(default_factory=dict)
     results: dict[int, Result] = field(default_factory=dict)
+    unchecked_claims: list[tuple[int, str]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """Convert nested Paper/Judgement/Result objects into JSON-ready values."""
         return {
             "question": self.question,
+            "model": self.model,
+            "package_version": self.package_version,
             "started_at": self.started_at,
             "queries": self.queries,
             "papers": [asdict(paper) for paper in self.papers],
@@ -54,6 +60,10 @@ class ResearchRun:
                 }
                 for number, result in self.results.items()
             },
+            "unchecked_claims": [
+                {"number": number, "claim": claim}
+                for number, claim in self.unchecked_claims
+            ],
         }
 
 

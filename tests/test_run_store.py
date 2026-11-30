@@ -1,5 +1,6 @@
 import json
 
+from researchos import __version__
 from researchos.agents.citations import Judgement, Result
 from researchos.models import Paper
 from researchos.storage.run_store import ResearchRun, default_run_path, save_run
@@ -17,6 +18,7 @@ def test_default_run_path_uses_timestamp_and_slug(tmp_path):
 def test_save_run_writes_nested_fields(tmp_path):
     run = ResearchRun(
         question="q?",
+        model="test-model",
         queries=["query one"],
         papers=[PAPER],
         excerpts={PAPER.url: "excerpt"},
@@ -26,6 +28,7 @@ def test_save_run_writes_nested_fields(tmp_path):
         checker_reply='1|SUPPORTED|[1] "Abstract A."',
         judgements={1: Judgement("SUPPORTED", {1: "Abstract A."})},
         results={1: Result("SUPPORTED", "", ((1, "Abstract A."),))},
+        unchecked_claims=[(2, "2. Second claim [1].")],
     )
     path = tmp_path / "run.json"
 
@@ -40,3 +43,8 @@ def test_save_run_writes_nested_fields(tmp_path):
     assert data["judgements"]["1"]["quotes"]["1"] == "Abstract A."
     assert data["results"]["1"]["evidence"] == [[1, "Abstract A."]]
     assert data["started_at"]
+    assert data["model"] == "test-model"
+    assert data["package_version"] == __version__
+    assert data["unchecked_claims"] == [
+        {"number": 2, "claim": "2. Second claim [1]."}
+    ]

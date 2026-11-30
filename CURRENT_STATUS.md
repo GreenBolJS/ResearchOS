@@ -1,8 +1,8 @@
 # ResearchOS — Current Status
 
-Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD:
-follow-up completion commit plus the live-verification documentation commit.
-Working tree: clean after that commit.
+Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: commit
+adding checker coverage reporting and run metadata. Working tree: clean after that
+commit.
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -13,9 +13,12 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **138 passed** (`python -m pytest -q`, ~0.15 s, exit 0).
-- **Live two-turn follow-up verified** on 2026-12-01 local: exit 0, same 12 sources
+- Test suite: **139 passed** (`python -m pytest -q`, 0.16 s, exit 0).
+- Live two-turn follow-up verified on 2026-12-01 local: exit 0, same 12 sources
   reused, no re-search, both run logs written.
+- Partial checker replies are now surfaced: unchecked claim numbers are named in a
+  warning and recorded in the run log.
+- Run logs now record `model` and `package_version` (`researchos.__version__`).
 - Still unverified live: `--summarize`, real PDF download/extract, full evaluation.
 
 ## 2. Implemented and tested
@@ -31,10 +34,11 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | Keyword passage ranking and reference stripping | `processing/passages.py` | `tests/test_passages.py` |
 | Per-paper LLM summary with cache, 12k-char truncation | `processing/summarizer.py` | `tests/test_summarizer.py` |
 | Groq client with 429 retry and typed errors | `llm/groq_client.py` | `tests/test_groq_client.py` |
-| `--ask` pipeline: plan → gather → answer → renumber → check → annotate | `agents/research_agent.py` | `tests/test_research_agent.py`, live run |
-| Citation renumbering, quote parsing, quote verification, verdicts | `agents/citations.py` | `tests/test_citations.py`, live run |
+| `--ask` pipeline: plan → gather → answer → renumber → check → annotate | `agents/research_agent.py` | tests + live run |
+| Citation renumbering, quote parsing, quote verification, verdicts | `agents/citations.py` | tests + live run |
+| Checker coverage reporting (`unchecked_claims`, warning) | `agents/research_agent.py`, `storage/run_store.py` | `tests/test_research_agent.py` |
 | Full-text excerpts for top 2 papers | `agents/research_agent.py`, `processing/passages.py` | `tests/test_research_agent.py` |
-| Run logging to `data/runs/` | `storage/run_store.py` | `tests/test_run_store.py`, live run |
+| Run logging with model/version provenance | `storage/run_store.py` | `tests/test_run_store.py`, `tests/test_research_agent.py` |
 | Save/load search results as JSON | `storage/json_store.py` | `tests/test_json_store.py` |
 | CLI flags, output, exit codes | `main.py` | `tests/test_main.py` |
 | Golden-set recall and verdict metrics | `evaluation.py` | `tests/test_evaluation.py` |
@@ -53,22 +57,22 @@ neural networks?" Follow-up: "How do residual connections help with over-smoothi
 | Checker verdicts | 1 supported, 2 unverified, 3 unchecked | 2 supported, 2 partial, 1 unsupported |
 | Run log | written | written |
 
-Two Groq 429s were retried successfully (25 s each). No crash, exit 0.
+Two Groq 429s were retried successfully (25 s each). Exit 0.
 
-Outcome: follow-up mode works as designed, including evidence display and logging.
-The run exposed a real quality gap: the checker judged only 3 of 6 cited items in
-turn 1 (KI-04 / TD-09).
+The 3 unchecked claims from turn 1 motivated the coverage fix. The new warning and
+`unchecked_claims` log field are covered by unit tests; the live question has not been
+re-run since the change.
 
 ## 4. Partially implemented / needs verification
 
 | Item | State |
 |---|---|
-| Checker coverage | Live run left 3 of 6 claims unchecked; partial parse must be surfaced (TD-09) |
 | `--answers` evaluation baseline | Harness exists; no recorded baseline (no run performed) |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
-| Model selection | `GROQ_MODEL` is free text in `.env`; no model metadata in run logs |
+| Checker coverage | Partial replies are now visible, but still unjudged by the model |
+| Model selection | Model is recorded in new logs; no pinned model and old logs lack it |
 
 ## 5. Not implemented
 
@@ -86,17 +90,18 @@ turn 1 (KI-04 / TD-09).
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 138 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 139 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --show-evidence --log` | exit 0, logs valid |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 138 functions in 13 files |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 139 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
-| Working tree | `git status --short` | clean after the docs commit |
+| Working tree | `git status --short` | clean after the current commit |
 
-Not run: `--summarize`, real PDF download/extract, evaluation, `--full-text` live.
+Not run: `--summarize`, real PDF download/extract, evaluation, `--full-text` live,
+and no live re-run after the coverage change.
 
 ## 7. Current risks
 
-1. **Checker partial parse**: live run silently left half the claims unchecked.
+1. **Unjudged claims**: now visible, but the checker can still skip claims entirely.
 2. **Evaluation blind spots**: retrieval measured; answer coverage not; no baseline.
 3. **Unverified live paths**: summarizer, PDF extraction, evaluation.
 4. **Credential coupling**: evaluation refuses fixed-query retrieval without Groq keys.
@@ -104,6 +109,7 @@ Not run: `--summarize`, real PDF download/extract, evaluation, `--full-text` liv
 
 ## 8. Recommended next milestone
 
-Fix checker coverage reporting (TD-09): when the checker returns fewer judgements than
-claims, name the unchecked claims in the warning and expose them in the run log. Then
-record an `--answers` baseline (TD-06) and start author/title-aware retrieval (TD-11).
+Remove the evaluation credential requirement for fixed-query retrieval (TD-05), then
+record an `--answers` baseline with the model name and date (TD-06). After that, start
+author/title-aware arXiv search (TD-11) and re-run the live question to confirm the
+new unchecked-claim warning in real output.

@@ -7,8 +7,8 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-09 | Surface partially parsed checker replies: warn per unparsed claim and/or improve parsing | S | `agents/citations.py`, `agents/research_agent.py` | The live run's 3 unchecked claims are either judged or explicitly named in a warning; test added |
 | TD-05 | Evaluation should run fixed-query retrieval without Groq credentials | S | `evaluation.py` | No-key run with all fixed queries exits 0 |
+| TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
 
 ## P1 — Correctness and trust
 
@@ -16,8 +16,6 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 |---|---|---|---|---|
 | TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run |
 | TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
-| TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
-| TD-10 | Add run-log fields for model name and package version | S | `storage/run_store.py` | Logs identify the model used |
 
 ## P2 — Retrieval quality
 
@@ -58,6 +56,9 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## Closed
 
+- 2026-12-01: **TD-09** — partial checker replies now name unchecked claim numbers in
+  a warning and record them in the run log as `unchecked_claims`; test added.
+- 2026-12-01: **TD-10** — run logs include `model` and `package_version`.
 - 2026-12-01: **TD-02** — live two-turn follow-up verified (exit 0, same 12 sources,
   no re-search); transcript summary in `HANDOFF.md`.
 - 2026-12-01: **TD-04** — follow-up log semantics decided: session-wide fields are
