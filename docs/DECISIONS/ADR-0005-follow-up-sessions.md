@@ -43,8 +43,9 @@ Negative:
 - New topics are not covered; the prompt must say the sources do not address them.
 - Citation numbers are per-turn, so the same paper changes number between turns
   (KI-20).
-- Follow-up run logs store session-wide `queries`/`papers`, not per-turn retrieval,
-  because no retrieval occurs (KI-14).
+- Follow-up run logs deliberately store session-wide `queries`/`papers` because no
+  retrieval occurs per turn; `cited` and verdicts stay turn-specific. This is locked
+  by a test so log consumers can rely on it (ADR-0005; KI-14).
 - History is capped at two turns; earlier context is dropped.
 - `--full-text` excerpts are loaded once for the first question and never refreshed
   for follow-ups.

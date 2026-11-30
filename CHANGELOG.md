@@ -26,6 +26,14 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   cited papers, preserving its public signature.
 - `context.md` no longer contains the step-by-step progress table; that history was
   moved here.
+- Follow-up run-log semantics are documented as intentional: session-wide
+  `queries`/`papers`, turn-specific `cited` and verdicts (ADR-0005). A test locks it.
+
+### Verified
+- Live two-turn `--follow-up` run on 2026-12-01 local: exit 0, 12 sources retrieved
+  once and reused, no re-search on the follow-up, both run logs written. The run
+  exposed partial checker parsing (3 of 6 claims unchecked), tracked as TD-09.
+- Test suite: 138 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

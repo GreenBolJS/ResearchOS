@@ -7,18 +7,16 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-02 | Live two-turn smoke test of `--follow-up` | S | — | Transcript recorded in `HANDOFF.md`; no arXiv re-search on turn 2 |
-| TD-04 | Decide and document follow-up log semantics (session-wide vs turn-specific papers) | S | `storage/run_store.py`, `docs/DATABASE_SCHEMA.md` | Documented; ADR if behavior changes |
+| TD-09 | Surface partially parsed checker replies: warn per unparsed claim and/or improve parsing | S | `agents/citations.py`, `agents/research_agent.py` | The live run's 3 unchecked claims are either judged or explicitly named in a warning; test added |
+| TD-05 | Evaluation should run fixed-query retrieval without Groq credentials | S | `evaluation.py` | No-key run with all fixed queries exits 0 |
 
 ## P1 — Correctness and trust
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-05 | Evaluation should run fixed-query retrieval without Groq credentials | S | `evaluation.py` | No-key run with all fixed queries exits 0 |
 | TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run |
 | TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
 | TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
-| TD-09 | Handle checker replies that only partially parse (per-claim gaps) explicitly | S | `agents/citations.py` | Warning names unparsed claims |
 | TD-10 | Add run-log fields for model name and package version | S | `storage/run_store.py` | Logs identify the model used |
 
 ## P2 — Retrieval quality
@@ -53,13 +51,16 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 - `--show-evidence`, `--full-text`, `--log` are ignored without `--ask`.
 - `--save` is ignored with `--load`.
 - Follow-ups intentionally do not search arXiv again.
+- Follow-up logs intentionally store session-wide `queries`/`papers`; `cited` is
+  turn-specific (ADR-0005, locked by a test).
 - Summaries use only the first 12,000 characters.
 - The checker is an LLM; code verifies quotes, not claim entailment.
 
 ## Closed
 
-- 2026-11-30: **TD-01** — follow-up feature and tests committed; tree clean.
-- 2026-11-30: **TD-03** — follow-up error paths covered (LLM error, EOF, Ctrl-C,
-  `exit`, exit code 2, no-papers skip) and Ctrl-C during an answer exits cleanly.
+- 2026-12-01: **TD-02** — live two-turn follow-up verified (exit 0, same 12 sources,
+  no re-search); transcript summary in `HANDOFF.md`.
+- 2026-12-01: **TD-04** — follow-up log semantics decided: session-wide fields are
+  intentional; `cited`/verdicts per turn; locked by a test and documented in ADR-0005.
+- 2026-11-30: **TD-01 / TD-03** — follow-up committed; error/exit paths covered.
 - 2026-11-30: Documentation infrastructure created and committed (`ee1c1ca`).
-  See `CHANGELOG.md`.

@@ -72,11 +72,11 @@ relevant papers.
 
 ## C. CLI and logging quirks
 
-### KI-14 — Follow-up logs are session-wide (low)
+### KI-14 — Follow-up logs are session-wide (low, by design)
 `save_turn_log()` stores the session's `queries` and all session `papers` for each
 follow-up turn, while `cited` and verdicts are turn-specific. Do not read a follow-up
-log's `papers` as "papers retrieved for this turn" (no retrieval happens). Tracked as
-TD-04.
+log's `papers` as "papers retrieved for this turn" (no retrieval happens). A test
+locks this behavior; the rationale is in ADR-0005. Resolved as intentional (TD-04).
 
 ### KI-15 — Flags are silently ignored without `--ask` (low)
 `--show-evidence`, `--full-text`, and `--log` are accepted in any invocation but only

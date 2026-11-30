@@ -22,19 +22,20 @@ when priorities change; record structural choices as ADRs.
 **Acceptance:** files exist, facts match the code, no secrets, commands in
 `docs/TESTING.md` work. **Status: done (this audit).**
 
-## Phase 1 — Stabilize the follow-up feature (in progress)
+## Phase 1 — Stabilize the follow-up feature (complete)
 
-Follow-up sessions are committed and covered by tests. The remaining risk is that no
-live two-turn run has been recorded, and the per-turn log semantics are unsettled.
+Follow-up sessions are committed, covered by tests, live-verified, and their log
+semantics are decided and locked by a test.
 
 | ID | Work | Depends on | Acceptance | Status |
 |---|---|---|---|---|
 | P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (138 tests) |
-| P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | Pending (TD-02) |
+| P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
-| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | Pending (TD-04) |
+| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
 
-**Why first:** it is the newest code; a live run and settled log semantics close it out.
+The live run exposed partial checker parsing (3 of 6 claims unchecked), which is now
+the top quality issue (TD-09) and the entry point to Phase 3.
 
 ## Phase 2 — Retrieval quality (planned)
 

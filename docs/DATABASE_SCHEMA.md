@@ -77,8 +77,9 @@ Example (abridged):
 Notes:
 
 - String keys are used for claim numbers because JSON object keys are strings.
-- In follow-up mode, a turn's log currently records the session-wide `queries` and
-  all session `papers`; `cited` and the verdict fields are turn-specific.
+- In follow-up mode, a turn's log intentionally records the session-wide `queries`
+  and all session `papers` (no retrieval happens per turn); `cited` and the verdict
+  fields are turn-specific. See ADR-0005.
 - Logs contain full abstracts and excerpts. Treat them as potentially sensitive
   research content and review before sharing.
 - Logs never contain `GROQ_API_KEY`.

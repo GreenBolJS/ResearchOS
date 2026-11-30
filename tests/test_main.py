@@ -312,7 +312,8 @@ def test_main_follow_up_writes_one_log_per_turn(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "GROQ_API_KEY", "key")
     monkeypatch.setattr(cli, "GROQ_MODEL", "model")
     paper = make_paper()
-    session = ResearchSession("initial", ["q"], [paper], {})
+    uncited = Paper("Uncited Paper", ["Y"], "abs", "http://arxiv.org/abs/9v1")
+    session = ResearchSession("initial", ["q1", "q2"], [paper, uncited], {})
     first = AnswerTurn("initial", final_answer="Initial [1].", cited=[paper])
     second = AnswerTurn(
         "more",
@@ -335,7 +336,14 @@ def test_main_follow_up_writes_one_log_per_turn(monkeypatch, tmp_path):
     data = json.loads((tmp_path / "more.json").read_text())
     assert data["question"] == "more"
     assert data["final_answer"] == "More [1]."
-    assert data["papers"][0]["title"] == "Attention Is All You Need"
+    # Session-wide fields are intentional: no retrieval happens for a follow-up.
+    assert data["queries"] == ["q1", "q2"]
+    assert [paper["title"] for paper in data["papers"]] == [
+        "Attention Is All You Need",
+        "Uncited Paper",
+    ]
+    # Cited papers and verdicts are turn-specific.
+    assert [paper["title"] for paper in data["cited"]] == ["Attention Is All You Need"]
 
 
 def follow_up_session() -> ResearchSession:
