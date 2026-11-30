@@ -22,6 +22,9 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Run logs record `model` (from `GROQ_MODEL`) and `package_version`, so runs under
   different models are comparable.
 - `researchos.__version__ = "0.1.0"`, used for run-log provenance.
+- Fixed-query retrieval evaluation runs without Groq credentials; credential checks
+  now apply only to `--answers`, `--generated-queries`, or questions lacking fixed
+  queries.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,
@@ -39,7 +42,12 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Live two-turn `--follow-up` run on 2026-12-01 local: exit 0, 12 sources retrieved
   once and reused, no re-search on the follow-up, both run logs written. The run
   exposed partial checker parsing (3 of 6 claims unchecked), tracked as TD-09.
-- Test suite: 139 passed (138 at live-run time; one coverage test added after).
+- Second live two-turn run (2026-12-01): exit 0, 11 sources reused, no re-search;
+  logs contain `model`, `package_version`, and an empty `unchecked_claims` (the
+  checker judged every claim, so the warning did not fire).
+- Credential-free evaluation (`GROQ_API_KEY= GROQ_MODEL= ... --limit 1`): exit 0,
+  one question, recall 0.50, no LLM call.
+- Test suite: 141 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

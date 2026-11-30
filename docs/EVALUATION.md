@@ -45,8 +45,8 @@ break matching.
 ## 4. Commands
 
 ```bash
-# Retrieval only, fixed queries (fast; no LLM call per question, but credentials
-# must still be set — see caveat 5)
+# Retrieval only, fixed queries (fast; no LLM call and no Groq credentials when
+# every selected question has fixed queries)
 python -m researchos.evaluation
 
 # Force LLM query generation
@@ -89,8 +89,9 @@ support rate until one is run, logged, and recorded here with the model name.
    mitigate this; author-field search would help more.
 4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
    only to retrieval-only runs.
-5. **Credential requirement.** The CLI refuses to start without `GROQ_API_KEY` and
-   `GROQ_MODEL` even when no LLM call will be made. This is a known quirk.
+5. **Credentials are mode-aware.** `GROQ_API_KEY` and `GROQ_MODEL` are required only
+   for `--answers`, `--generated-queries`, or any selected question without fixed
+   queries. Pure fixed-query retrieval runs without them (verified 2026-12-01).
 6. **Self-judging.** The checker is an LLM, not ground truth. Support rate reflects
    checker behavior as much as answer quality.
 7. **No answer-coverage metric.** A run can retrieve all expected papers and never

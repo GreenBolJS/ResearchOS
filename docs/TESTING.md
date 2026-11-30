@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**139 passed in 0.16 s**, exit 0, on Python 3.14.5 (2026-11-30).
+**141 passed in 0.11 s**, exit 0, on Python 3.14.5 (2026-12-01).
 
 Useful variants:
 
@@ -28,7 +28,7 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 | `tests/test_citations.py` | 24 | Pure citation parsing, renumbering, quote verification, verdicts |
 | `tests/test_research_agent.py` | 20 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage |
 | `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
-| `tests/test_evaluation.py` | 12 | Golden-set loading, recall, verdict counts, CLI modes |
+| `tests/test_evaluation.py` | 14 | Golden-set loading, recall, verdict counts, CLI modes, credential rules |
 | `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
 | `tests/test_groq_client.py` | 6 | Request shape, error mapping, 429 retry |
 | `tests/test_pdf_downloader.py` | 5 | URL/ID conversion, caching, atomic write, failure |

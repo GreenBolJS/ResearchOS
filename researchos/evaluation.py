@@ -84,6 +84,15 @@ def load_questions(path: Path) -> list[EvalQuestion]:
     return questions
 
 
+def requires_llm(
+    questions: list[EvalQuestion], answers: bool, generated_queries: bool
+) -> bool:
+    """True when the selected evaluation mode can call the LLM."""
+    if answers or generated_queries:
+        return True
+    return any(not question.queries for question in questions)
+
+
 def measure_recall(
     expected: tuple[str, ...], urls: list[str]
 ) -> tuple[Recall, list[str]]:
@@ -253,12 +262,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if not (GROQ_API_KEY and GROQ_MODEL):
-        print(
-            "Error: set GROQ_API_KEY and GROQ_MODEL in your .env file to evaluate",
-            file=sys.stderr,
-        )
-        return 1
     try:
         questions = load_questions(Path(args.file))
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -268,6 +271,15 @@ def main(argv: list[str] | None = None) -> int:
         questions = questions[: args.limit]
     if not questions:
         print("No questions to evaluate.", file=sys.stderr)
+        return 1
+    if requires_llm(questions, args.answers, args.generated_queries) and not (
+        GROQ_API_KEY and GROQ_MODEL
+    ):
+        print(
+            "Error: set GROQ_API_KEY and GROQ_MODEL in your .env file to evaluate "
+            "with --answers, --generated-queries, or questions without fixed queries",
+            file=sys.stderr,
+        )
         return 1
 
     results = []

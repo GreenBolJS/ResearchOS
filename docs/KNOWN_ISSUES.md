@@ -5,13 +5,11 @@ fixing. IDs match `TODO.md` where work is planned.
 
 ## A. Correctness and trust
 
-### KI-01 — Evaluation requires credentials even without LLM calls (medium)
-`researchos/evaluation.py::main` exits 1 when `GROQ_API_KEY` or `GROQ_MODEL` is
-missing, before checking whether all questions have fixed queries. Retrieval-only
-runs with fixed queries make no LLM call but still cannot start. Workaround: run
-`gather_papers()`/`measure_recall()` directly from Python, or set placeholder values
-in the environment for a fixed-query retrieval run only — the CLI checks that the
-variables are non-empty, not that the key is valid. Fix tracked as TD-05.
+### KI-01 — Evaluation credential requirement (resolved 2026-12-01)
+Fixed-query retrieval evaluation now checks `requires_llm()` after loading and
+limiting questions. `GROQ_API_KEY`/`GROQ_MODEL` are required only for `--answers`,
+`--generated-queries`, or a selected question without fixed queries. A no-key
+`--limit 1` run was verified live (exit 0). TD-05 closed.
 
 ### KI-02 — Quote verification proves existence, not entailment (high, by design)
 `quote_in_text()` proves the quoted string appears in the source. It cannot prove the

@@ -5,85 +5,104 @@ Read `CURRENT_STATUS.md` for the broad picture.
 
 ## 1. Current objective
 
-Fix the checker coverage gap observed in the live run (fewer judgements than cited
-claims) and make run logs comparable across models by recording the model name and
-package version.
+1. Re-run the earlier over-smoothing question with `--follow-up --log` and confirm
+   the unchecked-claim warning and new run-log fields live.
+2. Let fixed-query retrieval evaluation run without Groq credentials.
 
 ## 2. Work completed
 
-- When the checker judges fewer claims than were cited, `check_claims()` now prints
-  `Warning: checker judged X of Y claims; unchecked: 2, 4` with the claim numbers.
-- The unchecked claims (number + exact claim line) flow through `AnswerTurn` and
-  `ResearchRun` into the run log as `unchecked_claims`.
-- Run logs now include `model` (the `GROQ_MODEL` value) and `package_version`.
-- Added `researchos.__version__ = "0.1.0"` as the version source.
-- Extended follow-up logs to carry model and unchecked claims.
-- Added/extended tests: partial checker reply names and logs the skipped claim; run
-  logs assert model, version, and unchecked claims.
-- Updated schema, status, changelog, known issues, testing docs, and the roadmap.
+- Live two-turn run: exit 0, 11 sources reused on the follow-up, no re-search.
+- Confirmed both logs contain `model`, `package_version`, and `unchecked_claims`.
+- Confirmed the checker judged all claims this run, so `unchecked_claims` is empty and
+  the warning did not fire. The warning path is covered by a unit test, not this run.
+- Added `requires_llm()` to `evaluation.py`: credentials are required only for
+  `--answers`, `--generated-queries`, or any selected question without fixed queries.
+  Validation now happens after loading/limiting questions.
+- Added tests: no-key fixed-query run succeeds; no-key run with a question lacking
+  fixed queries fails; `--answers` still requires credentials.
+- Live-verified credential-free evaluation with one golden question.
+- Updated status, changelog, TODO, evaluation docs, known issues, API spec,
+  deployment, testing, and context.
 
 ## 3. Current implementation state
 
-- Checker coverage is reported and persisted; the claims are still unjudged by the
-  model (reporting fix, not a parsing guarantee).
-- `unchecked_claims` is empty when all claims were judged, and when the check was
-  skipped entirely (no citations or `LLMError`).
-- Live behavior after the change has not been re-run; unit tests cover the path.
+- Follow-up mode and its logging fields are live-verified.
+- Fixed-query retrieval evaluation works with empty `GROQ_API_KEY`/`GROQ_MODEL`.
+- LLM modes still fail fast with a clear message when credentials are missing.
+- No changes to retrieval, prompts, or answer quality.
 
 ## 4. Files modified
 
-- `researchos/__init__.py` — package version.
-- `researchos/agents/research_agent.py` — `CheckReport.unchecked_claims`,
-  `AnswerTurn.unchecked_claims`, warning with claim numbers, propagation to the run.
-- `researchos/storage/run_store.py` — `model`, `package_version`, `unchecked_claims`
-  fields and serialization.
-- `researchos/main.py` — follow-up logs include model and unchecked claims.
-- `tests/test_research_agent.py`, `tests/test_main.py`, `tests/test_run_store.py`.
+- `researchos/evaluation.py` — `requires_llm()`, reordered credential check.
+- `tests/test_evaluation.py` — 2 new tests; credential test now targets LLM modes.
 - `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, `context.md`,
-  `IMPLEMENTATION_PLAN.md`, `docs/TESTING.md`, `docs/DATABASE_SCHEMA.md`,
-  `docs/KNOWN_ISSUES.md`, `docs/ARCHITECTURE.md`.
+  `README.md`, `docs/TESTING.md`, `docs/EVALUATION.md`, `docs/KNOWN_ISSUES.md`,
+  `docs/API_SPEC.md`, `docs/DEPLOYMENT.md`.
 
-## 5. Tests executed and actual results
+## 5. Live results
+
+### Follow-up run
+
+| Metric | Turn 1 | Follow-up |
+|---|---|---|
+| Searches | 3 | 0 |
+| Sources | 11 | 11 (reused) |
+| Cited | 7 | 3 |
+| Verdicts | 4 supported, 2 partial, 0 unchecked | 2 supported, 2 partial, 0 unchecked |
+| Log | written | written |
+
+Log fields present: `model = openai/gpt-oss-120b`, `package_version = 0.1.0`,
+`unchecked_claims = []`. Two 429s retried after 25 s each. Exit 0.
+
+### Evaluation run
+
+```bash
+GROQ_API_KEY= GROQ_MODEL= python -m researchos.evaluation --limit 1 --delay 0
+```
+
+Exit 0; 12 papers, 3/6 expected, recall 0.50. No LLM call, no credentials.
+
+## 6. Tests executed and actual results
 
 | Command | Result |
 |---|---|
-| `python -m pytest -q` | **139 passed in 0.16 s**, exit 0 |
+| `python -m pytest -q` | **141 passed in 0.11 s**, exit 0 |
+| Live follow-up command | exit 0 |
+| Live no-key evaluation command | exit 0 |
 
-No live API calls were made in this session.
-
-## 6. Outstanding failures
+## 7. Outstanding failures
 
 None.
 
-## 7. Known limitations
+## 8. Known limitations
 
 1. The checker can still skip claims; the system now makes that visible.
-2. Old run logs (before this change) lack `model` and `package_version`.
-3. `--answers` evaluation still requires Groq credentials even for fixed-query runs.
+2. The unchecked-claim warning was not triggered by this live run (0 unchecked).
+3. Old run logs lack `model`, `package_version`, and `unchecked_claims`.
 4. Rejected checker quotes are still not printed (TD-08).
-5. Follow-up logs intentionally store session-wide papers; `cited` is turn-specific.
+5. `--answers` and generated-query evaluation still require credentials by design.
 
-## 8. Exact next steps
+## 9. Exact next steps
 
-1. Re-run the earlier live question and confirm the new warning lists the previously
-   unchecked claims and that the log contains `unchecked_claims`, `model`, and
-   `package_version` (quick, but costs a few API calls).
-2. **TD-05**: allow fixed-query retrieval evaluation without Groq credentials.
-3. **TD-06**: record an `--answers` baseline with model name and date in
+1. **TD-06**: run `python -m researchos.evaluation --answers --limit 3` with real
+   credentials and record the support/verdict baseline (model + date) in
    `docs/EVALUATION.md`.
-4. **TD-08**: surface rejected quotes; then **TD-11** (author/title-aware search).
+2. **TD-07**: add answer-coverage (did the answer cite the expected papers?).
+3. **TD-08**: surface rejected checker quotes.
+4. **TD-11**: author/title-aware arXiv search; the no-key run reconfirmed the
+   over-smoothing question at recall 0.50.
 
-## 9. Important decisions
+## 10. Important decisions
 
-- `unchecked_claims` stores both the 1-based claim number and the claim text, because
-  the number alone is not useful after the terminal scrolls away.
-- Run-log metadata is additive; existing fields and meanings are unchanged.
-- Package version is a manual constant for now (no packaging metadata yet).
+- Credential checks are mode-aware: retrieval with fixed queries is a pure arXiv
+  path and must remain runnable offline/key-free.
+- Legacy behavior is preserved at CLI level; only the ordering of validation changed.
 
-## 10. Information to avoid repeating work
+## 11. Information to avoid repeating work
 
-- The checker coverage fix is implemented and tested; do not re-add a separate
-  "unchecked count" field — `len(unchecked_claims)` and `results` already give it.
-- `unchecked_claims` is intentionally empty when no check ran.
-- Current verified test count is **139** in 13 files; old notes saying 138 are stale.
-- Do not commit `data/runs/` logs; they are gitignored and contain paper text.
+- The live follow-up and no-key evaluation have been run; do not repeat them unless
+  prompts, retrieval, or credentials handling change.
+- `requires_llm()` is the single place defining credential need; extend it rather
+  than adding ad-hoc checks in `evaluate_question`.
+- Current verified test count is **141** in 13 files.
+- `data/runs/` holds the live logs and is gitignored.

@@ -29,7 +29,7 @@ semantics are decided and locked by a test.
 
 | ID | Work | Depends on | Acceptance | Status |
 |---|---|---|---|---|
-| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (139 tests today) |
+| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (141 tests today) |
 | P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
 | P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |

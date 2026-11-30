@@ -210,11 +210,55 @@ def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):
     assert result.support_rate == 0.5
 
 
-def test_main_requires_credentials(monkeypatch, capsys):
+def test_main_requires_credentials_for_llm_modes(monkeypatch, capsys):
     monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
     monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
-    assert evaluation.main([]) == 1
+    assert evaluation.main(["--answers", "--limit", "1"]) == 1
     assert "GROQ_API_KEY" in capsys.readouterr().err
+
+
+def test_main_retrieval_mode_runs_without_credentials(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "q1",
+                    "question": "Why?",
+                    "expected": ["2202.12508"],
+                    "queries": ["fixed query"],
+                }
+            ]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    assert evaluation.main(["--file", str(questions), "--delay", "0"]) == 0
+    assert "mean recall: 1.00" in capsys.readouterr().out
+
+
+def test_main_requires_credentials_when_a_question_lacks_fixed_queries(
+    monkeypatch, tmp_path, capsys
+):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [{"id": "q1", "question": "Why?", "expected": ["2202.12508"]}]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
+
+    assert evaluation.main(["--file", str(questions), "--delay", "0"]) == 1
+    assert "fixed queries" in capsys.readouterr().err
 
 
 def test_main_retrieval_mode(monkeypatch, tmp_path, capsys):

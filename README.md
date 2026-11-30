@@ -113,7 +113,7 @@ Run `python -m researchos.main --help` for all options.
 
 `eval/questions.json` holds a small golden set: a question, the arXiv IDs of papers that should be relevant, optional fixed search queries, and an optional note. Fixed queries make retrieval runs reproducible; pass `--generated-queries` to test the LLM's query generation instead. In `--answers` mode the agent still generates its own queries, because fixed queries apply only to retrieval-only runs.
 
-Retrieval-only mode is fast and needs no LLM call when fixed queries are present. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff, so a full run takes a few minutes:
+Retrieval-only mode is fast and needs no LLM call or Groq credentials when every selected question has fixed queries. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff, so a full run takes a few minutes:
 
     python -m researchos.evaluation
 

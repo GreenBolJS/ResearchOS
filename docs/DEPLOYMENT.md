@@ -9,7 +9,8 @@ virtual environment and running the CLI. Do not describe it as deployed or hoste
 ## 2. Requirements
 
 - Python 3.10 or newer (audited on 3.14.5).
-- A Groq API key for `--ask`, `--summarize`, and evaluation.
+- A Groq API key for `--ask`, `--summarize`, and evaluation modes that call the LLM
+  (`--answers`, `--generated-queries`, or questions without fixed queries).
 - Outbound HTTPS to `export.arxiv.org`, `arxiv.org` (PDFs), and `api.groq.com`.
 - Disk space for PDFs and text under `data/` (grows without limit).
 

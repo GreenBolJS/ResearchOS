@@ -100,8 +100,9 @@ python -m researchos.evaluation [options]
 Exit codes: 0 if every question completed, 1 if credentials are missing, the file is
 invalid, there are no questions, or any question errored.
 
-Note: credentials are required up front even in retrieval-only mode with fixed
-queries, although that path makes no LLM call (see `docs/KNOWN_ISSUES.md`).
+Credentials are required only when the run will call the LLM: `--answers`,
+`--generated-queries`, or any selected question without fixed queries. Fixed-query
+retrieval evaluation runs without them.
 
 ## 3. Environment contract
 
