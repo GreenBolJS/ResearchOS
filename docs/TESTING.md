@@ -1,0 +1,103 @@
+# Testing
+
+## 1. Quick start
+
+```bash
+cd <repo root>
+source venv/bin/activate
+python -m pytest
+```
+
+The suite is offline: no network, no API key, no `.env` required. Last verified:
+**130 passed in 0.13 s**, exit 0, on Python 3.14.5 (2026-11-30).
+
+Useful variants:
+
+```bash
+python -m pytest -q
+python -m pytest tests/test_citations.py
+python -m pytest -k "follow_up"
+python -m pytest --collect-only -q | tail -3     # count tests without running
+```
+
+## 2. Layout and inventory
+
+| File | Tests | Focus |
+|---|---:|---|
+| `tests/test_main.py` | 25 | CLI wiring, output, flags, exit codes, follow-up loop |
+| `tests/test_citations.py` | 24 | Pure citation parsing, renumbering, quote verification, verdicts |
+| `tests/test_research_agent.py` | 18 | Pipeline, prompts, full text, logs, sessions |
+| `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
+| `tests/test_evaluation.py` | 12 | Golden-set loading, recall, verdict counts, CLI modes |
+| `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
+| `tests/test_groq_client.py` | 6 | Request shape, error mapping, 429 retry |
+| `tests/test_pdf_downloader.py` | 5 | URL/ID conversion, caching, atomic write, failure |
+| `tests/test_pdf_text.py` | 4 | Synthetic PDF extraction, invalid/blank PDFs |
+| `tests/test_summarizer.py` | 3 | Abstract vs full text, truncation, cache |
+| `tests/test_json_store.py` | 3 | Save/load round trip, folders, filenames |
+| `tests/test_run_store.py` | 2 | Run path and nested serialization |
+| `tests/test_models.py` | 2 | `Paper` fields and immutability |
+
+`tests/fixtures/arxiv_sample.xml` is a two-entry Atom feed used by the arXiv tests.
+
+## 3. Conventions
+
+- **No real I/O.** Network calls are monkeypatched (`requests.get`/`post` or the
+  module-level `search_arxiv`/`complete`); files use `tmp_path`.
+- **Patch where it is used.** CLI tests patch `researchos.main.search_arxiv`, not
+  the ingestion module, because `main` imports the name directly.
+- **Match real signatures.** `main` calls `search_arxiv(query, max_results=..., sort=...)`;
+  agent code calls `search_arxiv(query, max_results=..., match=...)`. Test fakes must
+  accept the same arguments.
+- **Silence delays.** Tests that touch retries patch `time.sleep`; the Groq tests use
+  an autouse fixture to remove the 25-second wait.
+- **Capture streams.** `capsys` asserts stdout for results and stderr for progress and
+  warnings.
+- **Build inputs in memory.** `test_pdf_text.py` constructs a minimal valid PDF; no
+  binary fixture is committed.
+- **Test pure logic exhaustively.** `citations.py` has the densest tests because its
+  rules are subtle and cheap to test.
+
+## 4. What is covered well
+
+- Query construction for phrase and all-words modes, hyphen aliases, stopwords.
+- Retry classification: timeouts, 429 with/without `Retry-After`, 5xx, non-retryable 4xx.
+- Citation renumbering (first appearance, comma groups, invalid indices).
+- Quote verification: normalization, minimum words, ellipsis fragments, wrong-source
+  quotes, excerpts vs abstracts.
+- Verdict precedence and annotation strings.
+- Degradation: checker failure keeps the answer; no citations skips the check;
+  unparseable checker replies warn; full-text failure falls back to abstracts.
+- Follow-up happy path: no re-search, history included on later turns, sources printed
+  per turn, one log per turn.
+
+## 5. Known coverage gaps
+
+1. Follow-up error paths: `LLMError` inside the loop (continue), `EOFError`,
+   `KeyboardInterrupt`, and `--follow-up` without `--ask` (exit code 2 is only
+   asserted as `SystemExit`, not its code).
+2. `research_session` writing a partial run log when search raises.
+3. Evaluation failure branches (per-question error recorded, summary counts failures).
+4. `--save` silently skipped with `--load`; `--show-evidence`/`--full-text`/`--log`
+   ignored without `--ask`.
+5. Timestamp-based filename collisions (two saves in the same second).
+6. Anything requiring live services: real arXiv payloads, Groq responses, real PDFs,
+   rate-limit behavior under sustained load.
+7. Summaries cached across model/prompt changes (no test asserts invalidation,
+   because no invalidation exists).
+
+## 6. Adding tests
+
+- Put pure-logic tests next to the module's existing test file; use plain functions.
+- Prefer one behavior per test and assert exact strings where the string is a contract
+  (annotation notes, error messages).
+- For new CLI flags, test: default behavior, flag passed through, missing-credential
+  error, and exit code.
+- For new parsers, add malformed-input cases, not just the happy path.
+- Run the full suite before handing off; report the real count and exit status.
+
+## 7. What the suite does not prove
+
+Passing tests do not prove live retrieval quality, LLM answer quality, PDF extraction
+quality on real papers, or provider compatibility. Those require recorded runs; see
+`docs/EVALUATION.md` and `HANDOFF.md`.

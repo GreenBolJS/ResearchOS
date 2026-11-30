@@ -1,0 +1,62 @@
+# Architecture Decision Records
+
+This directory records decisions that shape the codebase, so a new agent can
+understand *why* without chat history. ADRs are append-only: supersede, do not rewrite.
+
+## Index
+
+| ADR | Title | Status | Date |
+|---|---|---|---|
+| [0001](ADR-0001-cli-first-local-tool.md) | CLI-first, local-only tool | Accepted | 2026-11-30 |
+| [0002](ADR-0002-json-file-storage.md) | JSON files as the persistence layer | Accepted | 2026-11-30 |
+| [0003](ADR-0003-single-groq-client.md) | One Groq client module for all LLM calls | Accepted | 2026-11-30 |
+| [0004](ADR-0004-quote-verified-citations.md) | Code-verified citation quotes | Accepted | 2026-11-30 |
+| [0005](ADR-0005-follow-up-sessions.md) | Follow-up sessions reuse loaded sources | Accepted (uncommitted) | 2026-11-30 |
+
+ADRs 0001–0004 describe decisions already embodied in the code. ADR-0005 describes
+the follow-up feature present in the working tree but not yet committed.
+
+## When to write one
+
+Write an ADR when a change:
+
+- adds or removes a layer, external service, database, or dependency;
+- changes the public CLI contract or on-disk format incompatibly;
+- changes how citations are judged or how sources are selected;
+- introduces concurrency, caching, or a deployment target.
+
+Small refactors and bug fixes do not need an ADR.
+
+## Rules
+
+- Number sequentially: `ADR-000N-short-title.md`.
+- Status is one of `Proposed`, `Accepted`, `Deprecated`, `Superseded by ADR-000N`.
+- Include context, decision, consequences (positive and negative), and alternatives.
+- Record facts, not aspirations. If something is planned but not built, say so.
+- Never delete an ADR; add a new one that supersedes it.
+
+## Template
+
+```markdown
+# ADR-000N: Title
+
+- Status: Proposed
+- Date: YYYY-MM-DD
+- Deciders: project owner
+
+## Context
+
+What problem or constraint forced a choice? What exists today?
+
+## Decision
+
+What was decided, concretely enough to implement.
+
+## Consequences
+
+Positive, negative, and follow-up work.
+
+## Alternatives considered
+
+What else was possible, and why it was rejected.
+```

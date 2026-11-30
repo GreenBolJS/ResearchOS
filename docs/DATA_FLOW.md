@@ -1,0 +1,147 @@
+# Data Flow
+
+All flows are synchronous and run in one process. No data leaves the machine except
+arXiv search/PDF requests and Groq chat-completions calls.
+
+## 1. Search flow
+
+```
+user phrase
+  → build_query(match="phrase")           ti:"..." OR abs:"..."
+  → GET export.arxiv.org/api/query        params: start=0, max_results, sortBy, sortOrder
+  → parse_arxiv_response(xml)             Atom entries → Paper(title, authors, abstract, url)
+  → main.format_paper()                   truncated terminal view
+  → optional save_papers()                data/searches/<slug>-<timestamp>.json
+```
+
+- `--sort relevance` maps to `sortBy=relevance`; `newest` to `submittedDate`.
+- Quotes in the user's phrase are stripped before building the query.
+- `--load` bypasses search and reads a saved JSON list.
+- No pagination: `start` is always 0.
+
+## 2. Download and extract flow
+
+```
+Paper.url (/abs/ID)
+  → pdf_url()            https://arxiv.org/pdf/ID
+  → download_pdf()
+       path = data/pdfs/<safe-id>.pdf
+       if exists: return (no request)
+       GET → write <name>.pdf.part → replace with <name>.pdf → sleep 3 s
+  → extract_text()       pypdf pages → join with blank lines
+  → extract_text_to_file()  data/text/<same-stem>.txt
+```
+
+- `paper_id()` takes the substring after `/abs/` and replaces unsafe characters;
+  old-style IDs (`hep-th/9901001v1`) become `hep-th_9901001v1`.
+- PDFs are cached by ID; there is no freshness check or re-download flag.
+- Empty or unreadable PDFs raise `ValueError`; scanned PDFs have no extractable text.
+- Failures are per-paper: the batch continues and reports a failure count.
+
+## 3. Summarize flow
+
+```
+Paper + optional data/text/<id>.txt
+  → build_source(): full text truncated to 12,000 chars, else abstract
+  → complete(SYSTEM_PROMPT, source, key, model)      1 LLM call
+  → data/summaries/<id>.txt                          cached
+```
+
+- Cache hit returns the file without an LLM call; delete the file to regenerate.
+- The prompt asks for 4–6 sentences: problem, method, result, one limitation.
+
+## 4. Ask flow (one-shot and session)
+
+```
+question
+  → generate_queries()             LLM: 3 phrases (list markers/quotes cleaned,
+                                   deduplicated, max 3; fallback: question)
+  → for each phrase: search_arxiv(match="all_words"), sleep 3 s between calls
+      query form: (ti:"w" OR abs:"w") AND ... ; hyphen variants tried;
+      stopwords dropped; oversmoothing/over-squashing normalized
+  → dedupe by Paper.url
+  → [--full-text] rank by keyword overlap of title+abstract with question;
+      top 2: download → extract_text → strip references → 3 passages × 800 chars,
+      joined with " [...] " and stored as excerpts[url]
+  → format_sources(): [n] title (authors)\nAbstract: ...\nFull-text excerpts: ...
+  → answer_from_sources():
+        + last two turns of history (follow-ups only)
+        1 LLM call, temperature 0.2
+        plain_text() strips **bold** / *italic*
+  → renumber_citations(): renumber by first appearance; drop invalid/uncited sources
+  → if no citations: stop (no checker call)
+  → check_claims(): one LLM call with numbered claims + cited sources
+        parse lines "n|VERDICT|[src] \"quote\" ; [src] \"quote\""
+  → apply_evidence(): for every cited source, require a quote that appears in
+        title + abstract + excerpts (normalized, ≥4 words, "..." fragments allowed)
+  → annotate_claims(): append "check: ..." notes; --show-evidence prints quotes
+  → [--log] save_run() to data/runs/
+```
+
+The run record is written in a `finally` block, so partial runs (search failure,
+LLM failure) still leave a log when `--log` is set.
+
+## 5. Follow-up flow
+
+```
+research_session(question) → (first AnswerTurn, session)
+  print answer + sources
+  loop:
+    read line from stdin            empty / exit / quit → stop; EOF/Ctrl-C → stop
+    answer_question(session, q):
+        same papers and excerpts (no arXiv search, no new full text)
+        last 2 (question, citation-stripped answer) pairs as context
+        answer → renumber → check → annotate
+    print answer + numbered sources
+    [--log] save one run log per turn
+```
+
+- Citation numbers are per-answer, so the same paper can change numbers between turns.
+- `session.history` stores answers after stripping citation markers, capped to the
+  last two turns when building the prompt.
+
+## 6. Evaluation flow
+
+```
+eval/questions.json
+  → load_questions()             validate id/question/expected; optional notes/queries
+  → per question:
+      retrieval-only: fixed queries or generate_queries(); gather_papers(); compare
+      --answers: research() with a temp log file; read log; count verdicts
+  → measure_recall(): expected arXiv IDs vs retrieved URLs
+  → print per-question recall/missing; summary hits, mean recall, and with
+    --answers: claims, supported, support rate, verdict breakdown
+```
+
+- `paper_key()` strips the `/abs/` prefix and trailing `vN`.
+- Default spacing is 5 s between searches; `--delay 0` is possible but may trigger 429s.
+- Evaluation logs are written to a temporary directory and deleted afterwards.
+
+## 7. Identity and caching
+
+| Artifact | Key | Location |
+|---|---|---|
+| PDF | arXiv ID with version | `data/pdfs/<id>.pdf` |
+| Extracted text | Same stem as PDF | `data/text/<id>.txt` |
+| Summary | arXiv ID with version | `data/summaries/<id>.txt` |
+| Search results | slug + local timestamp | `data/searches/*.json` |
+| Run log | timestamp + slug | `data/runs/*.json` |
+
+Because IDs include the version (`2506.22084v1`), a new version is a new cache entry.
+
+## 8. Timing and external limits
+
+| Operation | Delay / retry |
+|---|---|
+| arXiv search | 3 s between agent queries; 5 s default in evaluation |
+| arXiv transient errors | 4 attempts, 5/10/20 s backoff or `Retry-After` |
+| PDF download | 3 s after each successful download |
+| Groq 429 | 25 s wait, 2 retries |
+| HTTP timeouts | arXiv 10 s; PDF 30 s; Groq 60 s |
+
+## 9. Data volume in prompts
+
+- Each source: title, up to 3 authors, abstract, optional ~2,400 characters of excerpts.
+- Up to 3 queries × 4 results = at most 12 unique papers by default.
+- Answer prompt asks for 120–220 words, 3–6 items, ≤2 citations per item.
+- Summaries read at most 12,000 characters of paper text.

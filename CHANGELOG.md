@@ -1,0 +1,159 @@
+# Changelog
+
+Significant implementation and documentation changes. Newest first. This file is
+append-only: do not rewrite or delete past entries. Dates are commit dates; entries
+without a commit hash were uncommitted at the time of writing.
+
+Format loosely follows Keep a Changelog. The project has no tagged releases yet.
+
+## Unreleased
+
+### Added
+- Follow-up sessions: `--ask ... --follow-up` keeps the initial papers and excerpts
+  loaded, answers further questions from the same sources, carries the last two
+  turns as context, prints sources per turn, and logs each turn when `--log` is set.
+  (`researchos/main.py`, `researchos/agents/research_agent.py`,
+  `researchos/agents/citations.py`; 6 new tests)
+- Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
+  `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
+  architecture, data flow, schema, API, testing, evaluation, known issues, security,
+  deployment, and five ADRs. `context.md` rewritten as a stable overview.
+
+### Changed
+- `research()` now delegates to `research_session()` and returns the final answer plus
+  cited papers, preserving its public signature.
+- `context.md` no longer contains the step-by-step progress table; that history was
+  moved here.
+
+## 2026-11-30 — `24d8946` Expand golden set across research domains
+
+### Added
+- Golden set expanded to 18 questions spanning GNNs, transformers/LLMs, retrieval,
+  reinforcement learning, and computer vision.
+- Data regression test asserting unique IDs, fixed queries, and expected papers.
+
+### Changed
+- Retrieval baseline improved to 18/18 hits, mean recall 0.88 (retrieval only, fixed
+  queries). Remaining misses are GNN questions at top-4 depth.
+
+## 2026-11-30 — `3c00a87` Make retrieval evaluation reproducible and retry arXiv limits
+
+### Added
+- Optional fixed `queries` per golden question, with `--generated-queries` to force
+  the LLM path.
+- arXiv retries for 429/5xx with 5/10/20-second backoff or `Retry-After`.
+- Hyphen alias handling (`oversmoothing` ↔ `over-smoothing`) in all-words queries.
+
+### Changed
+- Evaluation spaces searches 5 seconds apart to avoid rate limits.
+- Baseline (10 questions, fixed queries): 10/10 hits, mean recall 0.78.
+
+## 2026-11-30 — `fa9a500` Add golden-set evaluation for retrieval and citations
+
+### Added
+- `researchos/evaluation.py`: recall per question, missing IDs, summary; `--answers`
+  adds claim/verdict metrics from run logs; `--limit`, `--per-query`, `--delay`.
+
+### Changed
+- Evaluation harness requires Groq credentials (documented quirk in
+  `docs/KNOWN_ISSUES.md`).
+
+## 2026-11-30 — `9a24f13` Add per-run JSON logging to `--ask`
+
+### Added
+- `ResearchRun` record and `data/runs/` JSON logs via `--log`, including search
+  phrases, papers, excerpts, raw answer, checker reply, judgements, and results.
+- Logs are written even when the citation check fails.
+
+## 2026-11-30 — `de7e87c` Add full-text excerpts to `--ask` and update docs
+
+### Added
+- `--full-text`: rank papers by keyword overlap, download the top two, extract text,
+  strip references, and select three ~800-character passages per paper.
+- Quotes can be verified against full-text excerpts as well as abstracts.
+
+## 2026-11-30 — `e0a8fe7` Add project context and README limitation note
+
+### Added
+- Initial `context.md` with project context, progress table, and verification commands.
+
+## 2026-11-30 — `acf13ba` Drop scope field, tolerant checker parsing, retry on rate limit
+
+### Changed
+- Removed the model-judged `SCOPE`/`NARROW` flag; it was noisy and inconsistent.
+  Scope is now stated inside the answer line.
+- Checker parsing accepts claim prefixes, bullets, bold, `|` or `:` separators.
+- Groq client waits 25 s and retries twice on HTTP 429.
+
+## 2026-11-30 — `58dce86` Verify citations per source and add `--show-evidence`
+
+### Added
+- One required quote per cited source; `--show-evidence` prints verified quotes.
+- `UNVERIFIED` verdict when no quote can be verified; two-citation cap per item.
+
+## 2026-11-30 — `d582753` Add quote-verified citation checking with scope question
+
+### Added
+- LLM checker returns a verdict plus an exact quote; code verifies the quote appears
+  in the source (case/dash/quote normalization, minimum 4 words, `...` fragments).
+
+## 2026-11-29 — `9102a01` Renumber citations, structure answers, add LLM claim check
+
+### Added
+- `agents/citations.py`: citation parsing, renumbering by first appearance, stripping.
+- Structured answer prompt (intro + 3–6 one-line numbered items).
+- Second LLM call to judge each cited claim.
+
+## 2026-11-29 — `bc7acd1` Add all-words matching for agent searches
+
+### Changed
+- Agent queries use `match="all_words"` (each word must appear, any order) instead of
+  exact phrases, improving recall for generated queries.
+
+## 2026-11-29 — `816319b` Improve retrieval and citation handling, rewrite README
+
+### Changed
+- `ti:`/`abs:` search fields, cited-only sources, plain-text answers, README rewrite.
+
+## 2026-11-29 — `81ccb01` Add research agent with `--ask`
+
+### Added
+- Query planning, multi-query gathering with deduplication, answer synthesis with
+  numbered citations.
+
+## 2026-11-29 — `bb70ae9` Add Groq-powered paper summaries
+
+### Added
+- `llm/groq_client.py` and `--summarize` with per-paper cache; 12,000-character source
+  truncation.
+
+## 2026-11-29 — `4ba633e` Add PDF download and text extraction
+
+### Added
+- `download_pdf` with cache, safe IDs, `.part` + replace, polite delay.
+- `pdf_text.py` with scanned/empty detection.
+
+## 2026-11-29 — `9a3001b` Improve arXiv search (phrase, sorting) and add JSON storage
+
+### Added
+- Phrase queries against title/abstract, `--sort relevance|newest`, `--save`/`--load`.
+
+## 2026-11-29 — `b49eb68` Add command-line interface for arXiv search
+
+### Added
+- `argparse` CLI, result formatting, `--max-results`, exit codes.
+
+## 2026-11-29 — `9da4255` Add arXiv search client with tests
+
+### Added
+- Atom XML parsing, query building, `requests`-based fetch, XML fixture.
+
+## 2026-11-29 — `9869128` Add Paper data model
+
+### Added
+- Frozen `Paper` dataclass (title, authors, abstract, url).
+
+## 2026-11-28 — `2d657fa` Initial project structure
+
+### Added
+- Package layout, `requirements.txt`, `.gitignore`, README, virtual environment setup.

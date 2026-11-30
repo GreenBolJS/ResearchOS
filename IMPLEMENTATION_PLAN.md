@@ -1,0 +1,101 @@
+# ResearchOS — Implementation Plan
+
+Status: **proposed roadmap**, reviewed 2026-11-30. It describes intended work, not
+shipped features. For what exists today see `CURRENT_STATUS.md`. Update this file
+when priorities change; record structural choices as ADRs.
+
+## Planning principles
+
+- Ship small, testable milestones; each one should leave the repository green.
+- Prefer improving answer trustworthiness over adding surface area.
+- No new infrastructure (web server, database) until the CLI and evaluation are boring.
+- Every milestone needs an explicit acceptance check that can be verified locally.
+
+## Phase 0 — Documentation baseline (complete)
+
+**Goal:** any competent agent can resume work from the repository alone.
+
+**Deliverables:** `AGENTS.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
+`CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, `docs/` reference set,
+`docs/DECISIONS/` ADRs.
+
+**Acceptance:** files exist, facts match the code, no secrets, commands in
+`docs/TESTING.md` work. **Status: done (this audit).**
+
+## Phase 1 — Stabilize the follow-up feature (in progress)
+
+Follow-up sessions are implemented in the working tree but **not committed**.
+Treat them as unfinished until committed and verified end to end.
+
+| ID | Work | Depends on | Acceptance |
+|---|---|---|---|
+| P1.1 | Commit the follow-up implementation and tests | — | `git status` clean; 130 tests pass |
+| P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn |
+| P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green |
+| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` |
+
+**Why first:** it is the newest, least-exercised code and currently makes the
+working tree dirty, which blocks clean handoffs.
+
+## Phase 2 — Retrieval quality (planned)
+
+Current baseline: 18/18 questions hit at least one expected paper, mean recall
+0.88 (retrieval only, fixed queries). Remaining misses are GNN questions at
+top-4 depth.
+
+| ID | Work | Depends on | Acceptance |
+|---|---|---|---|
+| P2.1 | Author/title-aware arXiv search (`au:`, `ti:` variants) | Phase 1 | Query builder supports it with tests; canonical papers (Transformer, GAN) retrievable |
+| P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | Results recorded in `EVALUATION.md`; default changed only if clearly better |
+| P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | Generated-query recall improves on a documented run |
+| P2.4 | Add a retrieval regression check that does not require network (fixture-based) | P2.1 | Test fails if query building regresses |
+
+**Risk:** arXiv relevance ranking is external and unstable; treat changes as
+experiments with recorded numbers, not guarantees.
+
+## Phase 3 — Answer and citation quality (planned)
+
+| ID | Work | Depends on | Acceptance |
+|---|---|---|---|
+| P3.1 | Answer-coverage metric: did the answer use the expected papers? | Phase 2 | `evaluation.py` reports coverage; baseline recorded |
+| P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | Numbers in `docs/EVALUATION.md`, with date and model name |
+| P3.3 | Improve full-text passage selection (section-aware, not only keyword overlap) | — | Excerpts come from method/results more often; measured on sample questions |
+| P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | Tests for malformed replies; no silent no-op |
+
+**Constraint:** the checker is an LLM; improvements must be measured, not asserted.
+
+## Phase 4 — Engineering hygiene (planned)
+
+| ID | Work | Depends on | Acceptance |
+|---|---|---|---|
+| P4.1 | Choose and add a license | — | `LICENSE` file; README updated |
+| P4.2 | Add `pyproject.toml` with project metadata and pytest config | Phase 1 | `pip install -e .` works; module invocation unchanged |
+| P4.3 | Add CI (install, `pytest`) on the default branch | P4.2 | CI runs green on a pull request |
+| P4.4 | Add lint/format tooling only if the project wants it | P4.2 | One command, documented, green |
+| P4.5 | Pin/record the model used for reported evaluations | — | Evaluation docs state model and date |
+
+## Phase 5 — Product expansion (not started, requires approval)
+
+Candidates mentioned in earlier project notes. None is designed or approved:
+
+- Web UI over the existing pipeline.
+- Additional sources (Semantic Scholar, OpenAlex, PubMed).
+- Structured extraction (methods, datasets, results) instead of prose summaries.
+- Local/offline embeddings for passage selection.
+
+Each requires an ADR covering hosting, storage, secrets, cost, and backward
+compatibility before implementation.
+
+## Dependency summary
+
+```
+Phase 0 (done) ── Phase 1 ── Phase 2 ── Phase 3
+                      └────── Phase 4 (partly independent)
+Phase 5: blocked on explicit approval and an ADR
+```
+
+## How to update this plan
+
+1. Change status here only when the acceptance check has actually been run.
+2. Move completed work into `CHANGELOG.md`; remove it from `TODO.md`.
+3. If a milestone is dropped, say why in `CHANGELOG.md` or an ADR.

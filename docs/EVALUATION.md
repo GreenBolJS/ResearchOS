@@ -1,0 +1,118 @@
+# Evaluation
+
+## 1. Purpose
+
+`researchos/evaluation.py` measures two things on a fixed question set:
+
+1. **Retrieval recall** — of the arXiv papers expected for a question, how many were
+   retrieved?
+2. **Citation support** (`--answers`) — how many answer claims were judged
+   `SUPPORTED` versus partial/unverified/unsupported.
+
+It is a regression check, not a benchmark.
+
+## 2. Golden set
+
+`eval/questions.json` contains 18 questions. Each entry has:
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable slug |
+| `question` | Natural-language question |
+| `expected` | Bare arXiv IDs (no version) that should be relevant |
+| `notes` | Why those papers are expected (optional) |
+| `queries` | Fixed search phrases for reproducible retrieval (optional) |
+
+Coverage: graph neural networks (over-smoothing methods, topology, deep-GNN limits),
+transformers, retrieval-augmented generation, RLHF, PPO, DQN, vision transformers,
+diffusion models, and GANs.
+
+Fixed queries exist so retrieval scores do not depend on an LLM. `--generated-queries`
+forces the LLM query path and measures end-to-end variability instead.
+
+## 3. Metrics
+
+- **Per question:** `retrieved` (unique papers), `found` / `expected`, `recall`,
+  `missing` IDs.
+- **Summary:** question count and failures, `retrieval hits` (questions with ≥1 expected
+  paper), `mean recall` over completed questions.
+- **With `--answers`:** claim count, supported count, support rate
+  (`supported / claims`), and the full verdict breakdown.
+
+`paper_key()` strips the `/abs/` prefix and a trailing `vN`, so version changes do not
+break matching.
+
+## 4. Commands
+
+```bash
+# Retrieval only, fixed queries (fast; no LLM call per question, but credentials
+# must still be set — see caveat 5)
+python -m researchos.evaluation
+
+# Force LLM query generation
+python -m researchos.evaluation --generated-queries --limit 3
+
+# Full answer + citation check (slow, more API calls; uses generated queries)
+python -m researchos.evaluation --answers --limit 3
+
+# Change depth or pacing
+python -m researchos.evaluation --per-query 8 --delay 5
+```
+
+Defaults: `--per-query 4`, `--delay 5.0`, all questions, file `eval/questions.json`.
+Exit code is 0 only if every question completed without error.
+
+## 5. Recorded baselines
+
+All dates are 2026-11-30. Retrieval-only runs use fixed queries unless stated.
+
+| Configuration | Result |
+|---|---|
+| 18 questions, fixed queries | 18/18 hits, mean recall **0.88**, no failures |
+| 10 questions, fixed queries | 10/10 hits, mean recall **0.78** |
+| 10 questions, generated queries | 6/9 hits, mean recall **0.52** (one timeout) |
+
+Remaining misses in the 18-question set are the original GNN questions at top-4
+depth: broad approaches 0.50, topology 0.50, architectures 0.50, deep-GNN limits 0.33.
+
+There is **no recorded `--answers` baseline** in this repository. Do not quote a
+support rate until one is run, logged, and recorded here with the model name.
+
+## 6. Caveats
+
+1. **Small set.** 18 questions, mostly single expected papers. Treat changes as
+   directional, not statistically meaningful.
+2. **Query tuning.** Fixed queries are tuned to this set; recall on other topics
+   will differ.
+3. **External ranking.** arXiv relevance ranking changes over time and can bury
+   canonical papers whose titles are reused (Transformer, GAN). Fixed topic queries
+   mitigate this; author-field search would help more.
+4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
+   only to retrieval-only runs.
+5. **Credential requirement.** The CLI refuses to start without `GROQ_API_KEY` and
+   `GROQ_MODEL` even when no LLM call will be made. This is a known quirk.
+6. **Self-judging.** The checker is an LLM, not ground truth. Support rate reflects
+   checker behavior as much as answer quality.
+7. **No answer-coverage metric.** A run can retrieve all expected papers and never
+   cite them; retrieval recall would still look perfect.
+8. **Model drift.** Generated-query and answer results depend on the model in `.env`.
+   Record the model name and date with any baseline.
+
+## 7. Adding questions
+
+1. Add an object with a unique `id`, a real question, and bare arXiv IDs.
+2. Add 2–4 fixed queries that a human has confirmed retrieve the papers at the
+   default depth.
+3. Run `python -m researchos.evaluation --limit N` for the new item.
+4. Update the baseline table with date, configuration, and numbers.
+5. Keep the test `test_golden_set_has_unique_ids_and_fixed_queries` passing.
+
+## 8. Cost and runtime
+
+- Retrieval-only with fixed queries: one arXiv request per query, 5 s apart.
+  Eighteen questions × ~3 queries ≈ several minutes; no LLM tokens.
+- `--generated-queries`: adds one LLM call per question.
+- `--answers`: adds a query-planning, answer, and checker call per question, plus
+  PDFs when `--full-text` is used. On a free tier, use `--limit`.
+- Evaluation logs go to a temporary directory and are deleted; use `--log` on a normal
+  `--ask` run to keep a record.

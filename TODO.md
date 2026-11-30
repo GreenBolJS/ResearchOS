@@ -1,0 +1,63 @@
+# ResearchOS — TODO and Technical Debt
+
+Prioritized outstanding work. IDs are stable; reference them in commits.
+Effort is rough (S < 1 h, M = half day, L = a day or more).
+
+## P0 — Do next
+
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-01 | Commit the uncommitted follow-up feature and tests | S | `main.py`, `agents/*`, tests, README | Clean tree; 130 tests pass |
+| TD-02 | Live smoke test of `--follow-up` (two turns, sources per turn, exit) | S | — | Transcript recorded in `HANDOFF.md` |
+| TD-03 | Tests for follow-up error paths: `LLMError` continues, EOF/Ctrl-C exits, missing `--ask` exits 2 | S | `tests/test_main.py` | New tests pass |
+| TD-04 | Decide and document follow-up log semantics (session-wide vs turn-specific papers) | S | `storage/run_store.py`, docs | Documented; ADR if behavior changes |
+
+## P1 — Correctness and trust
+
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-05 | Evaluation should run fixed-query retrieval without Groq credentials | S | `evaluation.py` | No-key run with all fixed queries exits 0 |
+| TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run |
+| TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
+| TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
+| TD-09 | Handle checker replies that only partially parse (per-claim gaps) explicitly | S | `agents/citations.py` | Warning names unparsed claims |
+| TD-10 | Add run-log fields for model name and package version | S | `storage/run_store.py` | Logs identify the model used |
+
+## P2 — Retrieval quality
+
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-11 | Author/title-aware arXiv search (`au:`, title variants) | M | `ingestion/arxiv_client.py` | Tests; canonical Transformer/GAN papers retrievable |
+| TD-12 | Re-run `--per-query 8`; change default only if clearly better | S | `docs/EVALUATION.md` | Experiment recorded with numbers |
+| TD-13 | Improve generated-query prompt using recorded failures | M | `agents/research_agent.py` | Measured recall improvement on a documented run |
+| TD-14 | Section-aware passage selection (method/results over intro) | L | `processing/passages.py` | Sample excerpts include method text; evaluated |
+
+## P3 — Engineering hygiene
+
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-15 | Choose a license | S | `LICENSE`, `README.md` | License file exists; README updated |
+| TD-16 | Add `pyproject.toml` (metadata + pytest config) | M | new file | Editable install works; `python -m` unchanged |
+| TD-17 | Add CI running `pytest` | S | `.github/workflows/` | Green on PR |
+| TD-18 | Add lint/format tooling if desired | S | config files | One documented command, green |
+| TD-19 | Type hints/checking for core modules | L | package | `mypy` (or equivalent) clean, if adopted |
+
+## Documentation debt
+
+| ID | Item | Notes |
+|---|---|---|
+| TD-20 | Keep `CURRENT_STATUS.md` and `HANDOFF.md` current | Stale status is worse than none |
+| TD-21 | Record ADR for any move to server/UI or database | Required before implementation |
+| TD-22 | Document evaluation model/date whenever baselines are quoted | Prevents silent comparability errors |
+
+## Known quirks that are not bugs (do not "fix" blindly)
+
+- `--show-evidence`, `--full-text`, `--log` are ignored without `--ask`.
+- `--save` is ignored with `--load`.
+- Follow-ups intentionally do not search arXiv again.
+- Summaries use only the first 12,000 characters.
+- The checker is an LLM; code verifies quotes, not claim entailment.
+
+## Closed
+
+- 2026-11-30: Documentation infrastructure created (this audit). See `CHANGELOG.md`.
