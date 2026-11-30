@@ -29,6 +29,7 @@ class EvalQuestion:
     question: str
     expected: tuple[str, ...]
     notes: str = ""
+    queries: tuple[str, ...] = ()
 
 
 @dataclass
@@ -77,6 +78,7 @@ def load_questions(path: Path) -> list[EvalQuestion]:
                 question=str(item["question"]),
                 expected=tuple(str(key) for key in item["expected"]),
                 notes=str(item.get("notes", "")),
+                queries=tuple(str(query) for query in item.get("queries", [])),
             )
         )
     return questions
@@ -112,6 +114,7 @@ def evaluate_question(
     answers: bool,
     full_text: bool,
     log_dir: Path,
+    generated_queries: bool = False,
 ) -> EvalResult:
     """Evaluate one question, either retrieval-only or the full answer pipeline."""
     result = EvalResult(question=item)
@@ -137,7 +140,10 @@ def evaluate_question(
             result.unverified = verdicts["UNVERIFIED"]
             result.unsupported = verdicts["UNSUPPORTED"]
         else:
-            result.queries = generate_queries(item.question, api_key, model)
+            if item.queries and not generated_queries:
+                result.queries = list(item.queries)
+            else:
+                result.queries = generate_queries(item.question, api_key, model)
             papers = gather_papers(result.queries, per_query, delay)
             urls = [paper.url for paper in papers]
     except (LLMError, requests.RequestException, OSError, ValueError, KeyError) as error:
@@ -218,8 +224,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--delay",
         type=float,
-        default=3.0,
-        help="seconds between arXiv searches (default: 3)",
+        default=5.0,
+        help="seconds between arXiv searches (default: 5)",
     )
     parser.add_argument(
         "--limit",
@@ -231,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--answers",
         action="store_true",
         help="run the full answer and citation check (slow)",
+    )
+    parser.add_argument(
+        "--generated-queries",
+        action="store_true",
+        help="use the LLM's queries even when the question file has fixed ones",
     )
     parser.add_argument(
         "--full-text",
@@ -272,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
                 answers=args.answers,
                 full_text=args.full_text,
                 log_dir=log_dir,
+                generated_queries=args.generated_queries,
             )
             results.append(result)
             print_result(index, len(questions), result, show_claims=args.answers)

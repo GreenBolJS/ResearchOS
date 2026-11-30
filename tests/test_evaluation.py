@@ -21,6 +21,7 @@ def test_load_questions_reads_fields(tmp_path):
                     "question": "Why?",
                     "expected": ["2202.12508"],
                     "notes": "n",
+                    "queries": ["q one", "q two"],
                 }
             ]
         )
@@ -29,6 +30,7 @@ def test_load_questions_reads_fields(tmp_path):
     assert questions[0].id == "q1"
     assert questions[0].expected == ("2202.12508",)
     assert questions[0].notes == "n"
+    assert questions[0].queries == ("q one", "q two")
 
 
 def test_load_questions_rejects_missing_field(tmp_path):
@@ -93,6 +95,68 @@ def test_evaluate_question_retrieval_mode(monkeypatch, tmp_path):
     assert result.retrieved == 1
     assert result.recall == 1.0
     assert result.error == ""
+
+
+def test_evaluate_question_uses_fixed_queries(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508",), queries=("fixed query",)
+    )
+    seen = {}
+    calls = []
+
+    def fake_generate(*args):
+        calls.append(1)
+        return ["generated query"]
+
+    def fake_gather(queries, per_query, delay):
+        seen["queries"] = queries
+        return [Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")]
+
+    monkeypatch.setattr(evaluation, "generate_queries", fake_generate)
+    monkeypatch.setattr(evaluation, "gather_papers", fake_gather)
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.queries == ["fixed query"]
+    assert seen["queries"] == ["fixed query"]
+    assert calls == []
+
+
+def test_evaluate_question_can_force_generated_queries(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508",), queries=("fixed query",)
+    )
+    monkeypatch.setattr(evaluation, "generate_queries", lambda *args: ["generated query"])
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+        generated_queries=True,
+    )
+
+    assert result.queries == ["generated query"]
 
 
 def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):

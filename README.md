@@ -105,17 +105,19 @@ Run `python -m researchos.main --help` for all options.
 
 ## Evaluation
 
-`eval/questions.json` holds a small golden set: a question, the arXiv IDs of papers that should be relevant, and an optional note. Retrieval-only mode is fast and needs one LLM call per question:
+`eval/questions.json` holds a small golden set: a question, the arXiv IDs of papers that should be relevant, optional fixed search queries, and an optional note. Fixed queries make retrieval runs reproducible; pass `--generated-queries` to test the LLM's query generation instead. In `--answers` mode the agent still generates its own queries, because fixed queries apply only to retrieval-only runs.
 
-    python -m researchos.evaluate
+Retrieval-only mode is fast and needs no LLM call when fixed queries are present. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff, so a full run takes a few minutes:
+
+    python -m researchos.evaluation
 
 Run the full answer and citation check (slower, more API calls):
 
-    python -m researchos.evaluate --answers --limit 3
+    python -m researchos.evaluation --answers --limit 3
 
 The report shows, per question, how many expected papers were retrieved (recall) and which are missing. With `--answers`, it also shows the checker's supported/partial/unverified/unsupported counts from the run log.
 
-Baseline on 2026-11-30 (10 questions, retrieval only): 6/9 questions hit at least one expected paper, mean recall 0.52, one arXiv timeout. Query wording causes large run-to-run variance.
+Baseline on 2026-11-30 (10 questions, retrieval only, fixed queries): 10/10 questions hit at least one expected paper, mean recall 0.78, no failed questions. Before fixed queries and retry handling, the same set scored 6/9 hits with mean recall 0.52 and one arXiv timeout.
 
 ## Limitations
 
@@ -128,7 +130,8 @@ Baseline on 2026-11-30 (10 questions, retrieval only): 6/9 questions hit at leas
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
 - Run logs contain full abstracts and excerpts; review them before sharing.
-- The evaluation set is small and focused on graph neural networks; retrieval recall varies with the LLM-generated queries.
+- The evaluation set is small and focused on graph neural networks. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
+- arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.
 
 ## Running tests
 

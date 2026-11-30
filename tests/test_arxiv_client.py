@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import requests
 
 from researchos.ingestion import arxiv_client
 from researchos.ingestion.arxiv_client import parse_arxiv_response, search_arxiv
@@ -83,8 +84,161 @@ def test_build_query_all_words_mode_ands_words_and_drops_stopwords():
     query = arxiv_client.build_query("theory of over-smoothing", match="all_words")
     assert query == (
         '(ti:"theory" OR abs:"theory") AND '
-        '(ti:"over-smoothing" OR abs:"over-smoothing")'
+        '(ti:"over-smoothing" OR abs:"over-smoothing" OR '
+        'ti:"oversmoothing" OR abs:"oversmoothing")'
     )
+
+
+def test_build_query_all_words_normalizes_oversmoothing_alias():
+    query = arxiv_client.build_query("oversmoothing GNN", match="all_words")
+    assert 'ti:"over-smoothing"' in query
+    assert 'ti:"oversmoothing"' in query
+
+
+def test_search_arxiv_retries_a_timeout(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        text = SAMPLE_XML
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(url, params, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise requests.Timeout("slow")
+        return FakeResponse()
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    monkeypatch.setattr(arxiv_client.time, "sleep", lambda seconds: None)
+
+    papers = search_arxiv("attention")
+    assert len(calls) == 2
+    assert len(papers) == 2
+
+
+def test_search_arxiv_reraises_after_all_timeout_attempts(monkeypatch):
+    calls = []
+
+    def fake_get(url, params, timeout):
+        calls.append(1)
+        raise requests.Timeout("slow")
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    monkeypatch.setattr(arxiv_client.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(requests.Timeout):
+        search_arxiv("attention")
+    assert len(calls) == arxiv_client.RETRY_ATTEMPTS
+
+
+def test_search_arxiv_retries_a_rate_limit(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        text = SAMPLE_XML
+        headers = {}
+
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.HTTPError(
+                    f"{self.status_code} error", response=self
+                )
+
+    def fake_get(url, params, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            return FakeResponse(429)
+        return FakeResponse(200)
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    monkeypatch.setattr(arxiv_client.time, "sleep", lambda seconds: None)
+
+    papers = search_arxiv("attention")
+    assert len(calls) == 2
+    assert len(papers) == 2
+
+
+def test_search_arxiv_uses_retry_after_header(monkeypatch):
+    calls = []
+    waits = []
+
+    class FakeResponse:
+        text = SAMPLE_XML
+
+        def __init__(self, status_code, headers=None):
+            self.status_code = status_code
+            self.headers = headers or {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.HTTPError(f"{self.status_code} error", response=self)
+
+    def fake_get(url, params, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            return FakeResponse(429, {"Retry-After": "12"})
+        return FakeResponse(200)
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    monkeypatch.setattr(arxiv_client.time, "sleep", waits.append)
+
+    papers = search_arxiv("attention")
+    assert len(calls) == 2
+    assert waits == [12.0]
+    assert len(papers) == 2
+
+
+def test_search_arxiv_backs_off_when_rate_limited(monkeypatch):
+    waits = []
+
+    class FakeResponse:
+        text = ""
+        headers = {}
+
+        def __init__(self):
+            self.status_code = 429
+
+        def raise_for_status(self):
+            raise requests.HTTPError("429 error", response=self)
+
+    monkeypatch.setattr(
+        arxiv_client.requests, "get", lambda url, params, timeout: FakeResponse()
+    )
+    monkeypatch.setattr(arxiv_client.time, "sleep", waits.append)
+
+    with pytest.raises(requests.HTTPError):
+        search_arxiv("attention")
+    assert waits == [5.0, 10.0, 20.0]
+
+
+def test_search_arxiv_does_not_retry_a_404(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        text = ""
+        headers = {}
+
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            raise requests.HTTPError("404 error", response=self)
+
+    def fake_get(url, params, timeout):
+        calls.append(1)
+        return FakeResponse(404)
+
+    monkeypatch.setattr(arxiv_client.requests, "get", fake_get)
+    monkeypatch.setattr(arxiv_client.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(requests.HTTPError):
+        search_arxiv("attention")
+    assert len(calls) == 1
 
 
 def test_build_query_rejects_unknown_match_mode():

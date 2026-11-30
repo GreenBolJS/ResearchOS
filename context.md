@@ -1,6 +1,6 @@
 # ResearchOS: Project Context
 
-Last updated: 2026-11-30 (after Step 16). Use this file to resume work or to brief a new chat.
+Last updated: 2026-11-30 (after Step 17). Use this file to resume work or to brief a new chat.
 
 ## 1. About the project and the developer
 
@@ -31,7 +31,7 @@ ResearchOS/
 │   ├── config.py                # paths + env settings (GROQ_API_KEY, GROQ_MODEL)
 │   ├── models.py                # Paper (frozen dataclass: title, authors, abstract, url)
 │   ├── ingestion/
-│   │   ├── arxiv_client.py      # arXiv API search, build_query, XML parsing
+│   │   ├── arxiv_client.py      # arXiv search, query building, alias/retry handling
 │   │   └── pdf_downloader.py    # PDF download with cache, atomic write, polite delay
 │   ├── processing/
 │   │   ├── pdf_text.py          # PDF -> text via pypdf
@@ -42,7 +42,7 @@ ResearchOS/
 │   ├── agents/
 │   │   ├── research_agent.py    # --ask pipeline: plan, search, read, answer, check
 │   │   └── citations.py         # pure functions: renumber, quotes, verdicts
-│   ├── evaluation.py            # golden-set retrieval/citation evaluation
+│   ├── evaluation.py            # golden-set retrieval/citation evaluation + fixed queries
 │   └── storage/
 │       ├── json_store.py        # save/load papers as JSON
 │       └── run_store.py         # ResearchRun record + JSON run logs
@@ -124,6 +124,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 | 14 | Full-text excerpts for the top 2 papers, passage ranking, docs | 100 |
 | 15 | Per-run JSON logs (`--log`), checker reply/judgements, run store | 105 |
 | 16 | Golden-set evaluation, retrieval recall, optional citation metrics | 114 |
+| 17 | Fixed retrieval queries, hyphen aliases, arXiv 429/timeout retries, docs | 123 |
 
 ## 7. Known issues and lessons learned
 
@@ -142,22 +143,23 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Scope leak in Step 14.** The answer presented Grug (a heterogeneous-GNN method) as general. The prompt's scope rule did not catch it.
 - **Wording overreach in Step 14.** The answer said DropNode discards "edges or nodes"; the abstract only says "part of a graph".
 - **Golden set is narrow (Step 16).** `eval/questions.json` covers GNN over-smoothing plus four basic architecture questions. Expand it with other domains before trusting the aggregate.
-- **Step 16 baseline (retrieval only, 10 questions):** 6/9 questions hit at least one expected paper, mean recall 0.52; one question failed on an arXiv read timeout. The same over-smoothing question scored 1.00 in a 3-question run and 0.17 in the full run because the LLM generated different queries. DropNode and broad architecture questions scored 0.00. Hyphen variants ("oversmoothing" vs "over-smoothing") and top-4 retrieval depth are likely causes.
-- **Retrieval recall depends on the LLM's generated queries**, so the same question can score differently across runs. The per-question queries are printed to make this visible.
+- **Step 16 baseline (retrieval only, LLM-generated queries, 10 questions):** 6/9 questions hit at least one expected paper, mean recall 0.52; one question failed on an arXiv read timeout. The same over-smoothing question scored 1.00 in a 3-question run and 0.17 in the full run because the LLM generated different queries. DropNode and broad architecture questions scored 0.00.
+- **Step 17 baseline (retrieval only, fixed queries, 10 questions):** 10/10 questions hit at least one expected paper, mean recall 0.78, no failures. Weak spots are the broad "main approaches" question (0.50: found 3 of 6 expected methods) and the GNN-architectures question (0.50: missed GCN and GIN at top-4 depth). Fixed queries make retrieval scores repeatable; `--answers` still uses generated queries.
+- **arXiv rate limits are temporary but real.** A 1-second evaluation delay triggered 429s after roughly 20 requests; the block lasted over a minute and outlived 3s/6s retries. Evaluation now spaces requests 5 seconds apart, and the client retries 429/5xx with 5/10/20-second backoff (or `Retry-After`). A full 10-question run then completed cleanly.
+- **Hyphen variants:** arXiv indexes "oversmoothing" and "over-smoothing" separately. `_word_clause` emits both spellings so `all_words` search is not defeated by punctuation.
 - **`--answers` is expensive:** one plan, one answer, and one check call per question, plus PDFs with `--full-text`. Use `--limit` on the free tier. Evaluation logs are temporary; use `--log` on a normal run to keep one.
 - **Exact-phrase search** (direct CLI) can miss differently worded papers.
 - **Not yet confirmed:** the quality of PDF text extraction (Step 5 output was never reported), and the Step 12 mHC-GNN "could not verify" line (abstract not yet checked).
 
 ## 8. Open items
 
-1. Commit and push Step 16 (code + docs).
-2. Choose Step 17:
-   - **Retrieval robustness (recommended by the Step 16 baseline):** normalize hyphen variants, generate more diverse queries, and retrieve more candidates before ranking. Re-run `python -m researchos.evaluation` to measure.
-   - **Interactive follow-up mode:** keep the current sources and answer follow-up questions in one session. Biggest UX improvement, but it will inherit the same retrieval weaknesses.
+1. Choose Step 18:
+   - **Interactive follow-up mode (recommended):** keep the current sources and answer follow-up questions in one session. Biggest UX improvement now that retrieval is repeatable.
    - **Smarter summaries:** abstract + intro + conclusion instead of the first 12,000 characters.
+   - **Deeper retrieval experiment:** re-run `python -m researchos.evaluation --per-query 8` to see whether the two 0.50 questions improve; only change the default if it clearly helps.
    - **Expand the golden set:** add other domains and an answer-coverage metric.
    - **License** for the README.
-3. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
+2. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
 
 ## 9. Quick verification commands
 
@@ -167,7 +169,8 @@ python -m pytest --collect-only -q | tail -3
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --show-evidence
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence
 python -m researchos.main --ask "What are the main approaches to reducing over-smoothing in graph neural networks?" --full-text --show-evidence --log
-python -m researchos.evaluation --limit 3
+python -m researchos.evaluation
+python -m researchos.evaluation --generated-queries --limit 3
 python -m researchos.evaluation --answers --limit 3
 git status
 ```
