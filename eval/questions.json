@@ -116,5 +116,93 @@
       "over-smoothing deep GNN",
       "over-smoothing theoretical analysis"
     ]
+  },
+  {
+    "id": "transformer-architecture",
+    "question": "What is the transformer architecture and why does self-attention matter?",
+    "expected": ["1706.03762"],
+    "notes": "The original transformer paper.",
+    "queries": [
+      "sequence transduction attention mechanisms transformer",
+      "transformer self-attention architecture",
+      "transformer sequence transduction"
+    ]
+  },
+  {
+    "id": "retrieval-augmented-generation",
+    "question": "How does retrieval-augmented generation combine search with language models?",
+    "expected": ["2005.11401"],
+    "notes": "RAG pairs a parametric generator with a non-parametric document index.",
+    "queries": [
+      "retrieval-augmented generation knowledge-intensive NLP",
+      "retrieval augmented generation language models",
+      "retrieval-augmented generation knowledge intensive tasks"
+    ]
+  },
+  {
+    "id": "rlhf-alignment",
+    "question": "How is reinforcement learning from human feedback used to align language models?",
+    "expected": ["2203.02155"],
+    "notes": "InstructGPT trains on human preference rankings.",
+    "queries": [
+      "training language models human feedback",
+      "reinforcement learning human feedback language models",
+      "training language models follow instructions"
+    ]
+  },
+  {
+    "id": "proximal-policy-optimization",
+    "question": "What is proximal policy optimization and why is it stable?",
+    "expected": ["1707.06347"],
+    "notes": "PPO clips the policy update to avoid destructive steps.",
+    "queries": [
+      "proximal policy optimization",
+      "proximal policy optimization algorithms",
+      "policy optimization clipped objective"
+    ]
+  },
+  {
+    "id": "deep-q-networks",
+    "question": "How did deep Q-networks learn to play Atari games?",
+    "expected": ["1312.5602"],
+    "notes": "The DQN paper that learned control directly from pixels.",
+    "queries": [
+      "playing atari deep reinforcement learning",
+      "deep reinforcement learning atari",
+      "q-learning convolutional neural network"
+    ]
+  },
+  {
+    "id": "vision-transformers",
+    "question": "How do vision transformers process images?",
+    "expected": ["2010.11929"],
+    "notes": "ViT splits an image into patches and applies a transformer.",
+    "queries": [
+      "image is worth 16x16 words",
+      "vision transformer image recognition",
+      "transformer image classification"
+    ]
+  },
+  {
+    "id": "diffusion-models",
+    "question": "How do denoising diffusion models generate images?",
+    "expected": ["2006.11239"],
+    "notes": "DDPM learns to reverse a gradual noising process.",
+    "queries": [
+      "denoising diffusion probabilistic models",
+      "diffusion models image generation",
+      "denoising diffusion image synthesis"
+    ]
+  },
+  {
+    "id": "generative-adversarial-networks",
+    "question": "How do generative adversarial networks train a generator and discriminator?",
+    "expected": ["1406.2661"],
+    "notes": "The original GAN paper frames training as a minimax game.",
+    "queries": [
+      "generative adversarial networks",
+      "framework estimating generative models adversarial process",
+      "generator discriminator minimax game"
+    ]
   }
 ]

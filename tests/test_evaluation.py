@@ -40,6 +40,15 @@ def test_load_questions_rejects_missing_field(tmp_path):
         evaluation.load_questions(path)
 
 
+def test_golden_set_has_unique_ids_and_fixed_queries():
+    questions = evaluation.load_questions(evaluation.DEFAULT_QUESTIONS)
+    assert len(questions) >= 18
+    assert len({question.id for question in questions}) == len(questions)
+    for question in questions:
+        assert question.queries, f"{question.id} has no fixed queries"
+        assert question.expected, f"{question.id} has no expected papers"
+
+
 def test_measure_recall_reports_hits_and_missing():
     recall, missing = evaluation.measure_recall(
         ("2202.12508", "2305.15811"),

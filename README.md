@@ -117,7 +117,7 @@ Run the full answer and citation check (slower, more API calls):
 
 The report shows, per question, how many expected papers were retrieved (recall) and which are missing. With `--answers`, it also shows the checker's supported/partial/unverified/unsupported counts from the run log.
 
-Baseline on 2026-11-30 (10 questions, retrieval only, fixed queries): 10/10 questions hit at least one expected paper, mean recall 0.78, no failed questions. Before fixed queries and retry handling, the same set scored 6/9 hits with mean recall 0.52 and one arXiv timeout.
+Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 questions hit at least one expected paper, mean recall 0.88, no failed questions. The set now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. The earlier 10-question GNN-only set scored 10/10 hits and mean recall 0.78; before fixed queries and retry handling, it scored 6/9 hits with mean recall 0.52.
 
 ## Limitations
 
@@ -130,7 +130,8 @@ Baseline on 2026-11-30 (10 questions, retrieval only, fixed queries): 10/10 ques
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important.
 - Run logs contain full abstracts and excerpts; review them before sharing.
-- The evaluation set is small and focused on graph neural networks. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
+- The evaluation set is small but now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
+- arXiv relevance search can bury canonical papers whose titles are reused by many newer papers. For example, an exact-title search for “Attention Is All You Need” or “Generative Adversarial Networks” did not return the original paper in the top four; the golden set uses more specific topic queries instead.
 - arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.
 
 ## Running tests

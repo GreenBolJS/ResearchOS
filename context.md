@@ -1,6 +1,6 @@
 # ResearchOS: Project Context
 
-Last updated: 2026-11-30 (after Step 17). Use this file to resume work or to brief a new chat.
+Last updated: 2026-11-30 (after Step 18). Use this file to resume work or to brief a new chat.
 
 ## 1. About the project and the developer
 
@@ -47,7 +47,7 @@ ResearchOS/
 │       ├── json_store.py        # save/load papers as JSON
 │       └── run_store.py         # ResearchRun record + JSON run logs
 ├── eval/
-│   └── questions.json           # golden questions + expected arXiv ids
+│   └── questions.json           # 18 golden questions + expected ids + fixed queries
 ├── tests/                       # no internet or API key needed; fixtures in tests/fixtures/
 ├── data/                        # gitignored: searches/, pdfs/, text/, summaries/, runs/
 ├── README.md, requirements.txt, .gitignore, .env.example
@@ -125,6 +125,7 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 | 15 | Per-run JSON logs (`--log`), checker reply/judgements, run store | 105 |
 | 16 | Golden-set evaluation, retrieval recall, optional citation metrics | 114 |
 | 17 | Fixed retrieval queries, hyphen aliases, arXiv 429/timeout retries, docs | 123 |
+| 18 | Cross-domain golden set (LLMs, retrieval, RL, vision), data regression test | 124 |
 
 ## 7. Known issues and lessons learned
 
@@ -142,10 +143,12 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 - **Step 15 logged run:** claim 1 cited [1][2], but the checker supplied a quote only for [2], and that quote was a paraphrase. The run log made both facts visible; the claim stayed UNVERIFIED.
 - **Scope leak in Step 14.** The answer presented Grug (a heterogeneous-GNN method) as general. The prompt's scope rule did not catch it.
 - **Wording overreach in Step 14.** The answer said DropNode discards "edges or nodes"; the abstract only says "part of a graph".
-- **Golden set is narrow (Step 16).** `eval/questions.json` covers GNN over-smoothing plus four basic architecture questions. Expand it with other domains before trusting the aggregate.
+- **Golden set (Step 18).** `eval/questions.json` now has 18 questions across graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. It is still small, so treat the aggregate as a regression check, not a benchmark.
 - **Step 16 baseline (retrieval only, LLM-generated queries, 10 questions):** 6/9 questions hit at least one expected paper, mean recall 0.52; one question failed on an arXiv read timeout. The same over-smoothing question scored 1.00 in a 3-question run and 0.17 in the full run because the LLM generated different queries. DropNode and broad architecture questions scored 0.00.
 - **Step 17 baseline (retrieval only, fixed queries, 10 questions):** 10/10 questions hit at least one expected paper, mean recall 0.78, no failures. Weak spots are the broad "main approaches" question (0.50: found 3 of 6 expected methods) and the GNN-architectures question (0.50: missed GCN and GIN at top-4 depth). Fixed queries make retrieval scores repeatable; `--answers` still uses generated queries.
-- **arXiv rate limits are temporary but real.** A 1-second evaluation delay triggered 429s after roughly 20 requests; the block lasted over a minute and outlived 3s/6s retries. Evaluation now spaces requests 5 seconds apart, and the client retries 429/5xx with 5/10/20-second backoff (or `Retry-After`). A full 10-question run then completed cleanly.
+- **Step 18 baseline (retrieval only, fixed queries, 18 questions):** 18/18 questions hit at least one expected paper, mean recall 0.88, no failures. The new cross-domain questions all scored 1.00. The remaining misses are in the original GNN set at top-4 depth: broad approaches 0.50, topology 0.50, architectures 0.50, deep-GNN limits 0.33.
+- **Exact titles are not always enough.** arXiv relevance search buried the original Transformer and GAN papers even for their exact titles because many newer papers reuse those phrases. More specific topic queries ("sequence transduction attention mechanisms transformer", "framework estimating generative models adversarial process") retrieved them. An author-field search (`au:`) would be a better long-term fix.
+- **arXiv rate limits are temporary but real.** A 1-second evaluation delay triggered 429s after roughly 20 requests; the block lasted over a minute and outlived 3s/6s retries. Evaluation now spaces requests 5 seconds apart, and the client retries 429/5xx with 5/10/20-second backoff (or `Retry-After`). A full 18-question run then completed cleanly.
 - **Hyphen variants:** arXiv indexes "oversmoothing" and "over-smoothing" separately. `_word_clause` emits both spellings so `all_words` search is not defeated by punctuation.
 - **`--answers` is expensive:** one plan, one answer, and one check call per question, plus PDFs with `--full-text`. Use `--limit` on the free tier. Evaluation logs are temporary; use `--log` on a normal run to keep one.
 - **Exact-phrase search** (direct CLI) can miss differently worded papers.
@@ -153,13 +156,13 @@ Graceful degradation: if the check call fails, the answer is still shown with a 
 
 ## 8. Open items
 
-1. Choose Step 18:
+1. Choose Step 19:
    - **Interactive follow-up mode (recommended):** keep the current sources and answer follow-up questions in one session. Biggest UX improvement now that retrieval is repeatable.
    - **Smarter summaries:** abstract + intro + conclusion instead of the first 12,000 characters.
-   - **Deeper retrieval experiment:** re-run `python -m researchos.evaluation --per-query 8` to see whether the two 0.50 questions improve; only change the default if it clearly helps.
-   - **Expand the golden set:** add other domains and an answer-coverage metric.
+   - **Deeper retrieval experiment:** re-run `python -m researchos.evaluation --per-query 8` to see whether the four GNN misses improve; only change the default if it clearly helps.
+   - **Add an answer-coverage metric:** check whether the generated answer mentions the expected papers, not just whether retrieval found them.
    - **License** for the README.
-2. Other candidates: a web UI, more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
+2. Other candidates: a web UI, author/title-aware search (`au:`), more sources (Semantic Scholar, OpenAlex, PubMed), structured paper extraction.
 
 ## 9. Quick verification commands
 
