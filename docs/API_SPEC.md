@@ -93,7 +93,7 @@ python -m researchos.evaluation [options]
 | `--per-query` | 4 | Results per search phrase |
 | `--delay` | 5.0 | Seconds between arXiv searches |
 | `--limit` | 0 (all) | Evaluate only the first N questions |
-| `--answers` | off | Run the full answer pipeline and read verdicts from logs |
+| `--answers` | off | Run the full answer pipeline and read verdicts and answer coverage from logs |
 | `--generated-queries` | off | Use LLM queries even when fixed queries exist |
 | `--full-text` | off | With `--answers`: include excerpts |
 

@@ -181,6 +181,9 @@ def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):
                     "papers": [
                         {"url": "http://arxiv.org/abs/2202.12508v1"}
                     ],
+                    "cited": [
+                        {"url": "http://arxiv.org/abs/2202.12508v1"}
+                    ],
                     "results": {
                         "1": {"verdict": "SUPPORTED"},
                         "2": {"verdict": "UNVERIFIED"},
@@ -204,6 +207,9 @@ def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):
     )
 
     assert result.found == 1
+    assert result.covered == 1
+    assert result.coverage == 1.0
+    assert result.uncited == []
     assert result.claims == 2
     assert result.supported == 1
     assert result.unverified == 1
@@ -251,6 +257,82 @@ def test_evaluate_question_counts_unchecked_claims_in_support_rate(monkeypatch, 
     assert result.supported == 1
     assert result.unchecked == 2
     assert result.support_rate == pytest.approx(1 / 3)
+
+
+def test_evaluate_question_reports_expected_papers_not_cited(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508", "2305.15811")
+    )
+
+    def fake_research(
+        question, api_key, model, results_per_query, delay, full_text, log_path
+    ):
+        log_path.write_text(
+            json.dumps(
+                {
+                    "queries": ["q"],
+                    "papers": [
+                        {"url": "http://arxiv.org/abs/2202.12508v1"},
+                        {"url": "http://arxiv.org/abs/2305.15811v1"},
+                    ],
+                    "cited": [
+                        {"url": "http://arxiv.org/abs/2202.12508v1"}
+                    ],
+                    "results": {"1": {"verdict": "SUPPORTED"}},
+                    "unchecked_claims": [],
+                }
+            )
+        )
+        return "Answer.", []
+
+    monkeypatch.setattr(evaluation, "research", fake_research)
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=True,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.found == 2
+    assert result.covered == 1
+    assert result.coverage == 0.5
+    assert result.uncited == ["2305.15811"]
+
+
+def test_print_result_reports_answer_coverage(capsys):
+    item = evaluation.EvalQuestion("q1", "Why?", ("2202.12508",))
+    result = evaluation.EvalResult(
+        question=item, covered=1, uncited=[]
+    )
+
+    evaluation.print_result(1, 1, result, show_claims=True)
+
+    output = capsys.readouterr().out
+    assert "answer coverage: 1/1 (1.00)" in output
+
+
+def test_print_summary_reports_answer_coverage(capsys):
+    results = [
+        evaluation.EvalResult(
+            question=evaluation.EvalQuestion("q1", "Why?", ("a", "b")),
+            covered=1,
+        ),
+        evaluation.EvalResult(
+            question=evaluation.EvalQuestion("q2", "Why?", ("c",)),
+            covered=0,
+        ),
+    ]
+
+    evaluation.print_summary(results, answers=True)
+
+    output = capsys.readouterr().out
+    assert "answer coverage: 1/3 (0.33)" in output
+    assert "coverage hits: 1/2" in output
 
 
 def test_print_result_reports_unchecked_claims(capsys):

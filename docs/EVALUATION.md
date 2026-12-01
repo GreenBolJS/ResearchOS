@@ -2,11 +2,13 @@
 
 ## 1. Purpose
 
-`researchos/evaluation.py` measures two things on a fixed question set:
+`researchos/evaluation.py` measures three things on a fixed question set:
 
 1. **Retrieval recall** — of the arXiv papers expected for a question, how many were
    retrieved?
-2. **Citation support** (`--answers`) — how many answer claims were judged
+2. **Answer coverage** (`--answers`) — of the expected papers, how many did the answer
+   actually cite?
+3. **Citation support** (`--answers`) — how many answer claims were judged
    `SUPPORTED` versus partial/unverified/unsupported, with claims the checker
    skipped kept in the denominator as unchecked.
 
@@ -37,9 +39,12 @@ forces the LLM query path and measures end-to-end variability instead.
   `missing` IDs.
 - **Summary:** question count and failures, `retrieval hits` (questions with ≥1 expected
   paper), `mean recall` over completed questions.
-- **With `--answers`:** claim count (judged plus unchecked), supported count,
+- **With `--answers`:** answer coverage (`covered / expected`), expected papers the
+  answer did not cite, claim count (judged plus unchecked), supported count,
   support rate (`supported / claims`), and the full verdict breakdown including
   unchecked.
+- **Summary with `--answers`:** aggregate answer coverage, coverage hits (questions
+  with at least one expected paper cited), claims, support rate, and verdicts.
 
 A claim the checker skipped is counted as unchecked, not silently dropped. This keeps
 the support rate conservative and makes checker coverage visible in the summary.
@@ -112,6 +117,8 @@ Notes:
   quality target.
 - Unchecked claims stay in the denominator. This run had none; a future run with a
   partial checker reply will report a lower rate rather than dropping claims.
+- This first baseline predates the answer-coverage metric, so coverage is not
+  recorded here. A rerun will report both coverage and support.
 
 ## 6. Caveats
 
@@ -129,8 +136,9 @@ Notes:
    queries. Pure fixed-query retrieval runs without them (verified 2026-12-01).
 6. **Self-judging.** The checker is an LLM, not ground truth. Support rate reflects
    checker behavior as much as answer quality.
-7. **No answer-coverage metric.** A run can retrieve all expected papers and never
-   cite them; retrieval recall would still look perfect.
+7. **Answer coverage is citation-based.** A retrieved expected paper that the answer
+   never cites counts as missing, even if the answer mentions it by name. A run can
+   retrieve all expected papers and still have zero coverage.
 8. **Unchecked claims are unmeasured, not supported.** They stay in the support-rate
    denominator, so a partial checker reply lowers the rate rather than disappearing.
 9. **Model drift.** Generated-query and answer results depend on the model in `.env`.

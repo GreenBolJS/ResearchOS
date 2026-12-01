@@ -7,17 +7,16 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
+| TD-11 | Author/title-aware arXiv search (`au:`, title variants) | M | `ingestion/arxiv_client.py` | Tests; canonical Transformer/GAN papers retrievable |
 
 ## P1 — Correctness and trust
 
-No open P1 items. TD-07 was promoted to P0 after the first answer baseline.
+No open P1 items.
 
 ## P2 — Retrieval quality
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-11 | Author/title-aware arXiv search (`au:`, title variants) | M | `ingestion/arxiv_client.py` | Tests; canonical Transformer/GAN papers retrievable |
 | TD-12 | Re-run `--per-query 8`; change default only if clearly better | S | `docs/EVALUATION.md` | Experiment recorded with numbers |
 | TD-13 | Improve generated-query prompt using recorded failures | M | `agents/research_agent.py` | Measured recall improvement on a documented run |
 | TD-14 | Section-aware passage selection (method/results over intro) | L | `processing/passages.py` | Sample excerpts include method text; evaluated |
@@ -52,6 +51,9 @@ No open P1 items. TD-07 was promoted to P0 after the first answer baseline.
 
 ## Closed
 
+- 2026-12-01: **TD-07** — `--answers` evaluation reports answer coverage (expected
+  arXiv IDs the answer actually cited), names uncited papers per question, and adds
+  aggregate coverage plus coverage hits to the summary; tests added.
 - 2026-12-01: **TD-06** — first `--answers` baseline recorded: 3 questions, 13 claims,
   6 supported (0.46), 0 unchecked, model `openai/gpt-oss-120b`; details in
   `docs/EVALUATION.md`.

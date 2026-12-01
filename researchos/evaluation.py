@@ -39,6 +39,8 @@ class EvalResult:
     retrieved: int = 0
     found: int = 0
     missing: list[str] = field(default_factory=list)
+    covered: int = 0
+    uncited: list[str] = field(default_factory=list)
     claims: int = 0
     supported: int = 0
     partial: int = 0
@@ -52,6 +54,12 @@ class EvalResult:
         if not self.question.expected:
             return 0.0
         return self.found / len(self.question.expected)
+
+    @property
+    def coverage(self) -> float:
+        if not self.question.expected:
+            return 0.0
+        return self.covered / len(self.question.expected)
 
     @property
     def support_rate(self) -> float:
@@ -143,6 +151,10 @@ def evaluate_question(
             data = json.loads(log_path.read_text(encoding="utf-8"))
             result.queries = data.get("queries", [])
             urls = [paper["url"] for paper in data.get("papers", [])]
+            cited_urls = [paper["url"] for paper in data.get("cited", [])]
+            coverage, uncited = measure_recall(item.expected, cited_urls)
+            result.covered = coverage.found
+            result.uncited = uncited
             results = data.get("results", {})
             unchecked_claims = data.get("unchecked_claims", [])
             verdicts = count_verdicts(results)
@@ -187,6 +199,12 @@ def print_result(index: int, total: int, result: EvalResult, show_claims: bool) 
         print(f"  missing: {', '.join(result.missing)}")
     if show_claims:
         print(
+            f"  answer coverage: {result.covered}/{len(result.question.expected)} "
+            f"({result.coverage:.2f})"
+        )
+        if result.uncited:
+            print(f"  not cited: {', '.join(result.uncited)}")
+        print(
             f"  claims: {result.claims} ({result.supported} supported, "
             f"{result.partial} partial, {result.unverified} unverified, "
             f"{result.unsupported} unsupported, {result.unchecked} unchecked)"
@@ -206,9 +224,15 @@ def print_summary(results: list[EvalResult], answers: bool) -> None:
     print(f"  retrieval hits: {hits}/{len(completed)}")
     print(f"  mean recall: {mean_recall:.2f}")
     if answers:
+        covered = sum(result.covered for result in completed)
+        expected = sum(len(result.question.expected) for result in completed)
+        coverage_rate = covered / expected if expected else 0.0
+        coverage_hits = sum(1 for result in completed if result.covered > 0)
         claims = sum(result.claims for result in completed)
         supported = sum(result.supported for result in completed)
         rate = supported / claims if claims else 0.0
+        print(f"  answer coverage: {covered}/{expected} ({coverage_rate:.2f})")
+        print(f"  coverage hits: {coverage_hits}/{len(completed)}")
         print(f"  claims: {claims}, supported: {supported} ({rate:.2f})")
         print(
             f"  verdicts: {supported} supported, "

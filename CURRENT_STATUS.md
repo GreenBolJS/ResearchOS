@@ -12,13 +12,16 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **144 passed** (`python -m pytest -q`, 0.13 s, exit 0).
+- Test suite: **147 passed** (`python -m pytest -q`, 0.10 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
   1 question, recall 0.50 (the known weak over-smoothing question).
 - Live `--answers` baseline recorded on 2026-12-01: 3 questions, 13 claims, 6 supported
-  (**0.46**), 0 unchecked, model `openai/gpt-oss-120b`.
+  (**0.46**), 0 unchecked, model `openai/gpt-oss-120b`. That run predates the new
+  answer-coverage metric.
+- Answer coverage is now reported by `--answers`: it counts expected papers the answer
+  actually cited and names the ones it did not.
 - Still unverified live: `--summarize`, real PDF download/extract, `--full-text`.
 
 ## 2. Implemented and tested
@@ -44,6 +47,7 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | Golden-set recall and verdict metrics | `evaluation.py` | `tests/test_evaluation.py` |
 | Credential-free fixed-query retrieval evaluation | `evaluation.py` | tests + live run |
 | `--answers` evaluation counts unchecked claims in the denominator | `evaluation.py` | `tests/test_evaluation.py` |
+| Answer coverage: expected papers cited in the answer | `evaluation.py` | `tests/test_evaluation.py` |
 | Rejected checker quotes shown with `--show-evidence` and logged | `agents/citations.py`, `storage/run_store.py` | `tests/test_citations.py`, `tests/test_run_store.py` |
 | Interactive follow-ups reusing loaded sources | `main.py`, `agents/research_agent.py` | tests + live runs |
 
@@ -96,13 +100,14 @@ retried after 25 s each.
 
 The first question retrieved 11 papers but 0 of 6 expected papers, so its 0.80 support
 rate measures answer/checker behavior, not retrieval quality. The subset is GNN-only;
-recorded details are in `docs/EVALUATION.md`.
+recorded details are in `docs/EVALUATION.md`. This run predates answer coverage, so
+coverage is not available for it; a rerun will report both metrics.
 
 ## 4. Partially implemented / needs verification
 
 | Item | State |
 |---|---|
-| `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions: 13 claims, 6 supported (0.46), 0 unchecked. No cross-domain answer baseline yet. |
+| `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions: 13 claims, 6 supported (0.46), 0 unchecked. That run predates answer coverage; no cross-domain answer baseline yet. |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
@@ -116,7 +121,6 @@ recorded details are in `docs/EVALUATION.md`.
 - User accounts, auth, multi-user support.
 - Additional paper sources (Semantic Scholar, OpenAlex, PubMed).
 - Author/title-aware arXiv search (`au:`) — identified improvement, not built.
-- Answer-coverage metric.
 - Packaging (`pyproject.toml`), CI, linters, type checking.
 - License decision (`README.md` says "To be decided").
 - Docker/deployment artifacts.
@@ -125,11 +129,11 @@ recorded details are in `docs/EVALUATION.md`.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 144 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 147 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
-| Live `--answers` baseline | `python -m researchos.evaluation --answers --limit 3` | exit 0, 13 claims, support 0.46, 0 unchecked |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 144 functions in 13 files |
+| Live `--answers` baseline | `python -m researchos.evaluation --answers --limit 3` | exit 0, 13 claims, support 0.46, 0 unchecked; predates coverage |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 147 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
@@ -138,14 +142,14 @@ Not run: `--summarize`, real PDF download/extract, `--full-text` live.
 ## 7. Current risks
 
 1. **Unjudged claims**: now visible, but the checker can still skip claims.
-2. **Evaluation blind spots**: retrieval measured; answer coverage not; answer baseline
-   covers only 3 GNN questions.
+2. **Evaluation sample size**: answer coverage and support are measured, but only 3 GNN
+   questions have a recorded answer baseline; no cross-domain answer run yet.
 3. **Unverified live paths**: summarizer, PDF extraction, `--full-text`.
 4. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Add the answer-coverage metric (TD-07): did the answer cite the expected papers?
-Then start author/title-aware arXiv search (TD-11); it targets the same weak questions
-seen in the 0.50 retrieval run. A cross-domain `--answers` run can follow after coverage
-exists, so the baseline reports both citation support and source coverage.
+Start author/title-aware arXiv search (TD-11); it targets the same weak questions seen
+in the 0.50 retrieval run. Then rerun `--answers` to record coverage alongside support,
+ideally on a cross-domain subset. The coverage metric is implemented and unit-tested;
+the first answer baseline simply predates it.
