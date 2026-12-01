@@ -27,7 +27,15 @@ def test_save_run_writes_nested_fields(tmp_path):
         cited=[PAPER],
         checker_reply='1|SUPPORTED|[1] "Abstract A."',
         judgements={1: Judgement("SUPPORTED", {1: "Abstract A."})},
-        results={1: Result("SUPPORTED", "", ((1, "Abstract A."),))},
+        results={
+            1: Result("SUPPORTED", "", ((1, "Abstract A."),)),
+            2: Result(
+                "UNVERIFIED",
+                "the checker's quote was not found in the source",
+                (),
+                ((1, "fabricated quote from the checker"),),
+            ),
+        },
         unchecked_claims=[(2, "2. Second claim [1].")],
     )
     path = tmp_path / "run.json"
@@ -42,6 +50,9 @@ def test_save_run_writes_nested_fields(tmp_path):
     assert data["cited"][0]["url"] == PAPER.url
     assert data["judgements"]["1"]["quotes"]["1"] == "Abstract A."
     assert data["results"]["1"]["evidence"] == [[1, "Abstract A."]]
+    assert data["results"]["2"]["rejected"] == [
+        [1, "fabricated quote from the checker"]
+    ]
     assert data["started_at"]
     assert data["model"] == "test-model"
     assert data["package_version"] == __version__

@@ -79,6 +79,8 @@ Important invariants:
 - The checker receives only the papers actually cited, already renumbered.
 - A claim passes only if **every** cited source has a code-verified quote; otherwise
   it is `PARTIAL` (some missing) or `UNVERIFIED` (none).
+- Rejected checker quotes are retained on the `Result`; `--show-evidence` prints them
+  and the run log records them under `results[*].rejected`.
 - If the checker call raises `LLMError`, the answer is still returned, unannotated.
 - If no papers are found, the answer prompt is never called; a fixed message is returned.
 
@@ -110,6 +112,7 @@ papers, excerpts, and a history of `(question, answer_without_citations)` pairs.
 | Groq 429 | Wait 25 s, retry twice, then `LLMError` |
 | Groq non-200 | `LLMError` with status and response prefix |
 | Citation check fails | Answer shown with a warning; run still logged |
+| Checker quote fails verification | Claim marked `UNVERIFIED` or `PARTIAL`; rejected quote shown with `--show-evidence` and logged |
 | Checker reply unparseable or partial | Warning names the unchecked claim numbers; run log records `unchecked_claims` |
 | Run log write fails | Warning only; command still succeeds |
 

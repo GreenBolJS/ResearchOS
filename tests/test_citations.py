@@ -129,6 +129,7 @@ def test_apply_evidence_unverified_when_quote_is_fabricated():
     result = apply_evidence(claims, SOURCES, judgements)[1]
     assert result.verdict == "UNVERIFIED"
     assert result.evidence == ()
+    assert result.rejected == ((1, "this was never in the abstract"),)
 
 
 def test_apply_evidence_partial_when_one_citation_lacks_a_verified_quote():
@@ -138,12 +139,15 @@ def test_apply_evidence_partial_when_one_citation_lacks_a_verified_quote():
     assert result.verdict == "PARTIAL"
     assert result.reason == "no verified quote for [2]"
     assert result.evidence == ((1, QUOTE_1),)
+    assert result.rejected == ()
 
 
 def test_apply_evidence_rejects_quote_filed_under_the_wrong_source():
     claims = ["1. Regularization helps [2]."]
     judgements = {1: Judgement("SUPPORTED", {2: QUOTE_1})}  # QUOTE_1 is from source 1
-    assert apply_evidence(claims, SOURCES, judgements)[1].verdict == "UNVERIFIED"
+    result = apply_evidence(claims, SOURCES, judgements)[1]
+    assert result.verdict == "UNVERIFIED"
+    assert result.rejected == ((2, QUOTE_1),)
 
 
 def test_apply_evidence_keeps_unsupported_and_skips_missing_judgements():
@@ -174,6 +178,20 @@ def test_annotate_shows_evidence_when_requested():
     assert annotate_claims(answer, results) == answer
     shown = annotate_claims(answer, results, show_evidence=True).splitlines()
     assert shown[-1] == '      evidence [1]: "the exact quote"'
+
+
+def test_annotate_shows_rejected_quotes_when_requested():
+    answer = "Intro.\n1. A [1]."
+    results = {
+        1: Result(
+            "UNVERIFIED",
+            "the checker's quote was not found in the source",
+            (),
+            ((1, "this quote was fabricated"),),
+        )
+    }
+    shown = annotate_claims(answer, results, show_evidence=True).splitlines()
+    assert shown[-1] == '      rejected [1]: "this quote was fabricated"'
 
 
 def test_summarize_verdicts_counts_every_category():

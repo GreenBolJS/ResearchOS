@@ -28,6 +28,8 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - `--answers` evaluation counts claims the checker skipped (`unchecked_claims`) in the
   support-rate denominator and reports them in per-question and summary output, so a
   partial checker reply cannot inflate the rate.
+- Rejected checker quotes are stored on each result, printed as `rejected [n]` with
+  `--show-evidence`, and written to run logs under `results[*].rejected`.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,
@@ -36,6 +38,8 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ### Changed
 - `research()` now delegates to `research_session()` and returns the final answer plus
   cited papers, preserving its public signature.
+- `--show-evidence` now prints rejected checker quotes as well as verified evidence;
+  rejected quotes are also stored in run logs.
 - `context.md` no longer contains the step-by-step progress table; that history was
   moved here.
 - Follow-up run-log semantics are documented as intentional: session-wide
@@ -50,8 +54,11 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   checker judged every claim, so the warning did not fire).
 - Credential-free evaluation (`GROQ_API_KEY= GROQ_MODEL= ... --limit 1`): exit 0,
   one question, recall 0.50, no LLM call.
+- First live `--answers` baseline (2026-12-01, `openai/gpt-oss-120b`, 3 GNN questions):
+  exit 0, 13 claims, 6 supported (0.46), 0 unchecked; 3 Groq 429s retried after 25 s.
 - Test suite: 141 passed.
 - Test suite after the evaluation-denominator fix: 143 passed.
+- Test suite after rejected-quote reporting: 144 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

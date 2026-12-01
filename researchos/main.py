@@ -135,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--show-evidence",
         action="store_true",
-        help="with --ask: print the verified supporting quote under each cited line",
+        help="with --ask: print verified and rejected quotes under cited lines",
     )
     parser.add_argument(
         "--full-text",

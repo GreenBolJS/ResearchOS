@@ -18,8 +18,9 @@ Use `--show-evidence` and read the abstract for important claims.
 
 ### KI-03 — The checker is an LLM and errs both ways (high, by design)
 Observed in earlier runs: lenient on multi-citation lines, harsh on non-verbatim
-quotes, and occasionally accepting paraphrases. A rejected quote is not shown in the
-terminal (it is in the run log when `--log` is used). Fix tracked as TD-08.
+quotes, and occasionally accepting paraphrases. Since 2026-12-01, quotes that fail
+code verification are printed with `--show-evidence` as `rejected [n]` and stored in
+the run log under `results[*].rejected`. TD-08 closed.
 
 ### KI-04 — Partial checker replies reduce coverage (low, now visible)
 If the checker returns prose, or fewer `n|VERDICT|QUOTES` lines than there are claims,

@@ -7,14 +7,11 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run; unchecked claims stay in the denominator |
-| TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
+| TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
 
 ## P1 — Correctness and trust
 
-| ID | Item | Effort | Files | Acceptance |
-|---|---|---|---|---|
-| TD-07 | Add answer-coverage metric (expected papers mentioned in the answer) | M | `evaluation.py`, `docs/EVALUATION.md` | Metric reported and tested |
+No open P1 items. TD-07 was promoted to P0 after the first answer baseline.
 
 ## P2 — Retrieval quality
 
@@ -55,9 +52,15 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## Closed
 
+- 2026-12-01: **TD-06** — first `--answers` baseline recorded: 3 questions, 13 claims,
+  6 supported (0.46), 0 unchecked, model `openai/gpt-oss-120b`; details in
+  `docs/EVALUATION.md`.
+- 2026-12-01: **TD-08** — rejected checker quotes are retained on `Result`, printed
+  as `rejected [n]` with `--show-evidence`, and serialized in run logs under
+  `results[*].rejected`; tests added.
 - 2026-12-01: **TD-23** — `--answers` evaluation counts `unchecked_claims` in the
   support-rate denominator and reports them per question and in the summary; test
-  added. This keeps TD-06 baselines honest when the checker skips claims.
+  added. This keeps the TD-06 baseline honest when the checker skips claims.
 - 2026-12-01: **TD-05** — fixed-query retrieval evaluation runs without Groq
   credentials; LLM modes still fail fast. Verified live with `--limit 1`.
 - 2026-12-01: **TD-09** — partial checker replies now name unchecked claim numbers in

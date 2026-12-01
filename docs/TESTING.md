@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**143 passed in 0.13 s**, exit 0, on Python 3.14.5 (2026-12-01).
+**144 passed in 0.13 s**, exit 0, on Python 3.14.5 (2026-12-01).
 
 Useful variants:
 
@@ -25,7 +25,7 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 | File | Tests | Focus |
 |---|---:|---|
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
-| `tests/test_citations.py` | 24 | Pure citation parsing, renumbering, quote verification, verdicts |
+| `tests/test_citations.py` | 25 | Pure citation parsing, renumbering, quote verification, rejected quotes, verdicts |
 | `tests/test_research_agent.py` | 20 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage |
 | `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 16 | Golden-set loading, recall, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
@@ -76,6 +76,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
   them as `unchecked_claims`; run logs record `model` and `package_version`.
 - Evaluation counts unchecked claims in the support-rate denominator and prints them;
   logs without the field default to zero for backward compatibility.
+- Rejected checker quotes are retained on the result, shown with `--show-evidence`,
+  and serialized in run logs.
 
 ## 5. Known coverage gaps
 

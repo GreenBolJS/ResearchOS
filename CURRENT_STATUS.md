@@ -1,7 +1,7 @@
 # ResearchOS — Current Status
 
-Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: commit
-making answer evaluation count unchecked claims. Working tree: clean after that commit.
+Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: latest
+commit on `main`. Working tree: clean after the latest commit.
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -12,12 +12,14 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **143 passed** (`python -m pytest -q`, 0.13 s, exit 0).
+- Test suite: **144 passed** (`python -m pytest -q`, 0.13 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
   1 question, recall 0.50 (the known weak over-smoothing question).
-- Still unverified live: `--summarize`, real PDF download/extract, `--answers`.
+- Live `--answers` baseline recorded on 2026-12-01: 3 questions, 13 claims, 6 supported
+  (**0.46**), 0 unchecked, model `openai/gpt-oss-120b`.
+- Still unverified live: `--summarize`, real PDF download/extract, `--full-text`.
 
 ## 2. Implemented and tested
 
@@ -42,6 +44,7 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | Golden-set recall and verdict metrics | `evaluation.py` | `tests/test_evaluation.py` |
 | Credential-free fixed-query retrieval evaluation | `evaluation.py` | tests + live run |
 | `--answers` evaluation counts unchecked claims in the denominator | `evaluation.py` | `tests/test_evaluation.py` |
+| Rejected checker quotes shown with `--show-evidence` and logged | `agents/citations.py`, `storage/run_store.py` | `tests/test_citations.py`, `tests/test_run_store.py` |
 | Interactive follow-ups reusing loaded sources | `main.py`, `agents/research_agent.py` | tests + live runs |
 
 ## 3. Live verification
@@ -73,11 +76,33 @@ Exit 0. One question, 12 papers retrieved, 3 of 6 expected found, recall 0.50,
 no LLM call. `--answers`, `--generated-queries`, or a question without fixed queries
 still requires credentials and says so.
 
+### `--answers` baseline (2026-12-01, 14:18 local)
+
+```bash
+python -m researchos.evaluation --answers --limit 3
+```
+
+Exit 0; 3 questions, 0 failed. Model `openai/gpt-oss-120b`. Three Groq 429s were
+retried after 25 s each.
+
+| Metric | Value |
+|---|---|
+| Retrieval hits | 2/3 |
+| Mean recall | 0.67 |
+| Claims | 13 |
+| Supported | 6 (0.46) |
+| Verdicts | 6 supported, 5 partial, 2 unverified, 0 unsupported |
+| Unchecked | 0 |
+
+The first question retrieved 11 papers but 0 of 6 expected papers, so its 0.80 support
+rate measures answer/checker behavior, not retrieval quality. The subset is GNN-only;
+recorded details are in `docs/EVALUATION.md`.
+
 ## 4. Partially implemented / needs verification
 
 | Item | State |
 |---|---|
-| `--answers` evaluation baseline | Harness exists; no recorded baseline (no run performed). Unchecked claims now stay in the support-rate denominator. |
+| `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions: 13 claims, 6 supported (0.46), 0 unchecked. No cross-domain answer baseline yet. |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
@@ -100,26 +125,27 @@ still requires credentials and says so.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 143 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 144 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 143 functions in 13 files |
+| Live `--answers` baseline | `python -m researchos.evaluation --answers --limit 3` | exit 0, 13 claims, support 0.46, 0 unchecked |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 144 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
-Not run: `--summarize`, real PDF download/extract, `--answers`, `--full-text` live.
+Not run: `--summarize`, real PDF download/extract, `--full-text` live.
 
 ## 7. Current risks
 
 1. **Unjudged claims**: now visible, but the checker can still skip claims.
-2. **Evaluation blind spots**: retrieval measured; answer coverage not; no baseline.
-3. **Unverified live paths**: summarizer, PDF extraction, `--answers`.
+2. **Evaluation blind spots**: retrieval measured; answer coverage not; answer baseline
+   covers only 3 GNN questions.
+3. **Unverified live paths**: summarizer, PDF extraction, `--full-text`.
 4. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Record an `--answers` baseline with the model name and date (TD-06). The support-rate
-denominator now includes unchecked claims, so the baseline will not overstate coverage.
-Then add the answer-coverage metric (TD-07) and surface rejected checker quotes (TD-08).
-After that, start author/title-aware arXiv search (TD-11); it targets the same weak
-questions seen in the 0.50 retrieval run.
+Add the answer-coverage metric (TD-07): did the answer cite the expected papers?
+Then start author/title-aware arXiv search (TD-11); it targets the same weak questions
+seen in the 0.50 retrieval run. A cross-domain `--answers` run can follow after coverage
+exists, so the baseline reports both citation support and source coverage.

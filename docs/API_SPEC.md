@@ -33,7 +33,7 @@ With neither a query nor `--load`/`--ask`, argparse exits with code 2.
 | `--extract` | — | off | Download if needed, extract text to `data/text/` |
 | `--summarize` | — | off | Summarize each paper; needs Groq settings |
 | `--ask` | QUESTION | — | Run the research agent |
-| `--show-evidence` | — | off | With `--ask`: print verified quotes under claims |
+| `--show-evidence` | — | off | With `--ask`: print verified and rejected checker quotes under cited lines |
 | `--full-text` | — | off | With `--ask`: use excerpts from the top 2 papers |
 | `--log` | — | off | With `--ask`: write a run log to `data/runs/` |
 | `--follow-up` | — | off | With `--ask`: interactive follow-up loop |

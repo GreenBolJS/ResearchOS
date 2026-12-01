@@ -57,6 +57,7 @@ class ResearchRun:
                     "verdict": result.verdict,
                     "reason": result.reason,
                     "evidence": [[n, quote] for n, quote in result.evidence],
+                    "rejected": [[n, quote] for n, quote in result.rejected],
                 }
                 for number, result in self.results.items()
             },

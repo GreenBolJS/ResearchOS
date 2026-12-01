@@ -56,7 +56,7 @@ Written by `save_run()` from a `ResearchRun` record. Present only with `--log`
 | `cited` | list[Paper] | Papers cited, in renumbered order |
 | `checker_reply` | string | Raw checker reply (`""` if check skipped) |
 | `judgements` | object | `{"1": {"verdict": ..., "quotes": {"1": "..."}}}` |
-| `results` | object | `{"1": {"verdict": ..., "reason": ..., "evidence": [[1, "..."]]}}` |
+| `results` | object | `{"1": {"verdict": ..., "reason": ..., "evidence": [[1, "..."]], "rejected": [[1, "..."]]}}` |
 | `unchecked_claims` | list[object] | Claims the checker did not judge: `[{"number": 2, "claim": "2. ..."}]` |
 
 Example (abridged):
@@ -75,7 +75,7 @@ Example (abridged):
   "cited": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
   "checker_reply": "1|SUPPORTED|[1] \"exact quote\"",
   "judgements": {"1": {"verdict": "SUPPORTED", "quotes": {"1": "exact quote"}}},
-  "results": {"1": {"verdict": "SUPPORTED", "reason": "", "evidence": [[1, "exact quote"]]}},
+  "results": {"1": {"verdict": "SUPPORTED", "reason": "", "evidence": [[1, "exact quote"]], "rejected": []}},
   "unchecked_claims": [{"number": 2, "claim": "2. A claim the checker skipped [1]."}]
 }
 ```
@@ -89,6 +89,9 @@ Notes:
 - `unchecked_claims` is empty when every cited claim was judged. It names the claim
   number and the exact claim line, so a partial checker reply is visible after the
   terminal scrolls away.
+- `results[*].rejected` holds quotes the checker supplied for a cited source but code
+  could not find in that source. `--show-evidence` prints them; the field is additive
+  and absent from older logs.
 - Logs contain full abstracts and excerpts. Treat them as potentially sensitive
   research content and review before sharing.
 - Logs never contain `GROQ_API_KEY`.
@@ -130,13 +133,14 @@ Tests assert at least 18 questions, unique IDs, non-empty `expected`, and non-em
 `ResearchSession`, `AnswerTurn`, `CheckReport`, `Judgement`, `Result`, `Recall`,
 `EvalQuestion`, and `EvalResult` are not persisted except as mapped into the run log
 fields above. `Judgement.quotes` maps source number → quote; `Result.evidence` is a
-tuple of `(source number, verified quote)`.
+tuple of `(source number, verified quote)` and `Result.rejected` is a tuple of
+`(source number, quote that failed verification)`.
 
 ## 8. Compatibility rules
 
 - Never change the meaning of an existing run-log field; add new fields instead.
-- `model`, `package_version`, and `unchecked_claims` are additive fields (2026-12-01);
-  older logs simply lack them.
+- `model`, `package_version`, `unchecked_claims`, and `results[*].rejected` are
+  additive fields (2026-12-01); older logs simply lack them.
 - If `Paper` gains a field, update `load_papers()` and the search-file format
   together, and keep old files loadable (default missing values).
 - Caches are disposable; schemas there need no migration.

@@ -74,7 +74,8 @@ question
         parse lines "n|VERDICT|[src] \"quote\" ; [src] \"quote\""
   → apply_evidence(): for every cited source, require a quote that appears in
         title + abstract + excerpts (normalized, ≥4 words, "..." fragments allowed)
-  → annotate_claims(): append "check: ..." notes; --show-evidence prints quotes
+  → annotate_claims(): append "check: ..." notes; --show-evidence prints verified
+        and rejected quotes
   → [--log] save_run() to data/runs/
 ```
 

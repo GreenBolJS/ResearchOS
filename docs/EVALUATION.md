@@ -69,6 +69,8 @@ Exit code is 0 only if every question completed without error.
 
 ## 5. Recorded baselines
 
+### Retrieval baselines
+
 All dates are 2026-11-30. Retrieval-only runs use fixed queries unless stated.
 
 | Configuration | Result |
@@ -80,13 +82,41 @@ All dates are 2026-11-30. Retrieval-only runs use fixed queries unless stated.
 Remaining misses in the 18-question set are the original GNN questions at top-4
 depth: broad approaches 0.50, topology 0.50, architectures 0.50, deep-GNN limits 0.33.
 
-There is **no recorded `--answers` baseline** in this repository. Do not quote a
-support rate until one is run, logged, and recorded here with the model name.
+### Answer baseline
+
+First recorded **2026-12-01** with `openai/gpt-oss-120b`.
+
+```bash
+python -m researchos.evaluation --answers --limit 3
+```
+
+Configuration: first 3 golden questions, generated queries, `--per-query 4`,
+`--delay 5`. Exit 0; 3 Groq 429s were retried after 25 s each.
+
+| Metric | Value |
+|---|---|
+| Questions | 3 (0 failed) |
+| Retrieval hits | 2/3 |
+| Mean recall | 0.67 |
+| Claims | 13 |
+| Supported | 6 (**0.46**) |
+| Verdicts | 6 supported, 5 partial, 2 unverified, 0 unsupported |
+| Unchecked | 0 |
+
+Notes:
+
+- These are GNN over-smoothing questions, not a cross-domain sample. The first
+  question retrieved 11 papers but 0 of 6 expected papers (recall 0.00), so its 0.80
+  support rate measures the answer/checker path, not retrieval quality.
+- Support is checker-judged, not ground truth. Treat 0.46 as a starting point, not a
+  quality target.
+- Unchecked claims stay in the denominator. This run had none; a future run with a
+  partial checker reply will report a lower rate rather than dropping claims.
 
 ## 6. Caveats
 
-1. **Small set.** 18 questions, mostly single expected papers. Treat changes as
-   directional, not statistically meaningful.
+1. **Small set.** 18 questions for retrieval; the answer baseline covers only the
+   first 3. Treat changes as directional, not statistically meaningful.
 2. **Query tuning.** Fixed queries are tuned to this set; recall on other topics
    will differ.
 3. **External ranking.** arXiv relevance ranking changes over time and can bury

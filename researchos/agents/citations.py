@@ -37,6 +37,7 @@ class Result(NamedTuple):
     verdict: str
     reason: str
     evidence: tuple = ()  # ((source number, verified quote), ...)
+    rejected: tuple = ()  # ((source number, quote that failed verification), ...)
 
 
 def cited_numbers(text: str) -> list[int]:
@@ -143,7 +144,8 @@ def apply_evidence(
     """Turn raw judgements into final Results using code checks.
 
     Each cited source needs its own quote that really appears in that source's
-    title or abstract. Claims the checker skipped are left out (unchecked).
+    title or abstract. Quotes that fail verification are kept in ``rejected``.
+    Claims the checker skipped are left out (unchecked).
     """
     extra_text = extra_text or {}  # paper url -> full-text excerpts
     results: dict[int, Result] = {}
@@ -156,6 +158,7 @@ def apply_evidence(
             continue
 
         verified: list[tuple[int, str]] = []
+        rejected: list[tuple[int, str]] = []
         missing: list[int] = []
         for source_number in (n for n in cited_numbers(claim) if 1 <= n <= len(sources)):
             source = sources[source_number - 1]
@@ -165,24 +168,37 @@ def apply_evidence(
                 verified.append((source_number, quote))
             else:
                 missing.append(source_number)
+                if quote:
+                    rejected.append((source_number, quote))
 
         evidence = tuple(verified)
+        rejected_quotes = tuple(rejected)
         if not verified:
             results[number] = Result(
-                "UNVERIFIED", "the checker's quote was not found in the source", evidence
+                "UNVERIFIED",
+                "the checker's quote was not found in the source",
+                evidence,
+                rejected_quotes,
             )
         elif missing:
             labels = ", ".join(f"[{n}]" for n in missing)
-            results[number] = Result("PARTIAL", f"no verified quote for {labels}", evidence)
+            results[number] = Result(
+                "PARTIAL",
+                f"no verified quote for {labels}",
+                evidence,
+                rejected_quotes,
+            )
         else:
-            results[number] = Result(judgement.verdict, "", evidence)
+            results[number] = Result(
+                judgement.verdict, "", evidence, rejected_quotes
+            )
     return results
 
 
 def annotate_claims(
     answer: str, results: dict[int, Result], show_evidence: bool = False
 ) -> str:
-    """Append a note to weak claim lines; optionally list verified quotes under each."""
+    """Append a note to weak claim lines; optionally list verified and rejected quotes."""
     output: list[str] = []
     claim_number = 0
     for line in answer.splitlines():
@@ -198,6 +214,8 @@ def annotate_claims(
         if show_evidence and result:
             for source_number, quote in result.evidence:
                 output.append(f'      evidence [{source_number}]: "{quote}"')
+            for source_number, quote in result.rejected:
+                output.append(f'      rejected [{source_number}]: "{quote}"')
     return "\n".join(output)
 
 
