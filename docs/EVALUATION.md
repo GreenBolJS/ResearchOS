@@ -87,7 +87,20 @@ All dates are 2026-11-30. Retrieval-only runs use fixed queries unless stated.
 Remaining misses in the 18-question set are the original GNN questions at top-4
 depth: broad approaches 0.50, topology 0.50, architectures 0.50, deep-GNN limits 0.33.
 
-### Answer baseline
+### Field-query spot check (2026-12-01)
+
+Two single live requests confirmed that explicit fields reach canonical papers that
+plain topic ranking can bury:
+
+| Query | Top result |
+|---|---|
+| `ti:"attention is all you need"` | `1706.03762v7` — Attention Is All You Need |
+| `au:goodfellow ti:"generative adversarial networks"` | `1406.2661v1` — Generative Adversarial Networks |
+
+These are spot checks, not golden-set scores. See TD-11 and `docs/API_SPEC.md` for the
+`au:`/`ti:`/`abs:` syntax.
+
+### First answer run (2026-12-01, 14:18 local)
 
 First recorded **2026-12-01** with `openai/gpt-oss-120b`.
 
@@ -118,7 +131,39 @@ Notes:
 - Unchecked claims stay in the denominator. This run had none; a future run with a
   partial checker reply will report a lower rate rather than dropping claims.
 - This first baseline predates the answer-coverage metric, so coverage is not
-  recorded here. A rerun will report both coverage and support.
+  recorded here. The next run reports both coverage and support.
+
+### Answer-coverage baseline (2026-12-01, 14:26 local)
+
+Same command and configuration as the first run, now with the coverage metric:
+
+```bash
+python -m researchos.evaluation --answers --limit 3
+```
+
+Exit 0; 3 questions, 0 failed. Model `openai/gpt-oss-120b`; two Groq 429s were
+retried after 25 s each.
+
+| Metric | Value |
+|---|---|
+| Retrieval hits | 2/3 |
+| Mean recall | 0.67 |
+| Answer coverage | 2/8 (**0.25**) |
+| Coverage hits | 2/3 |
+| Claims | 12 |
+| Supported | 8 (0.67) |
+| Verdicts | 8 supported, 2 partial, 2 unverified, 0 unsupported |
+| Unchecked | 0 |
+
+Notes:
+
+- This is a separate answer run, not a delta from the 14:18 run. Answer generation
+  varies, so compare support only across repeated runs or controlled prompt changes.
+- Question 1 retrieved 10 papers but 0 of 6 expected papers, so coverage was 0/6 while
+  its support rate was 0.80. That confirms support measures the answer/checker path,
+  not retrieval quality.
+- Questions 2 and 3 each cited their one expected paper, giving coverage hits 2/3.
+- With `--answers`, uncited expected papers are named per question (`not cited: ...`).
 
 ## 6. Caveats
 
@@ -128,7 +173,8 @@ Notes:
    will differ.
 3. **External ranking.** arXiv relevance ranking changes over time and can bury
    canonical papers whose titles are reused (Transformer, GAN). Fixed topic queries
-   mitigate this; author-field search would help more.
+   mitigate this, and `au:`/`ti:` field queries now retrieve the originals; generated
+   queries only benefit when the planner emits a field hint.
 4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
    only to retrieval-only runs.
 5. **Credentials are mode-aware.** `GROQ_API_KEY` and `GROQ_MODEL` are required only

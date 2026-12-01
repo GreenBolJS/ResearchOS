@@ -53,6 +53,13 @@ Newest papers first:
 
     python -m researchos.main "graph neural networks" --sort newest
 
+Search a known paper title or author with arXiv fields:
+
+    python -m researchos.main 'ti:"attention is all you need"'
+    python -m researchos.main 'au:goodfellow ti:"generative adversarial networks"'
+
+Quote multi-word field values; plain search phrases are unchanged.
+
 Reload a saved search:
 
     python -m researchos.main --load data/searches/FILE.json
@@ -100,7 +107,7 @@ Run `python -m researchos.main --help` for all options.
 
 ## How `--ask` works
 
-1. The LLM turns your question into three short arXiv search phrases.
+1. The LLM turns your question into three short arXiv search phrases. When the question names a paper or author, it can add `ti:` or `au:` hints, which search titles and authors directly instead of only title/abstract keywords.
 2. Each phrase is searched and the papers are deduplicated.
 3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
@@ -131,7 +138,7 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 - Full-text passages are selected by keyword overlap, so they can come from the introduction or related work rather than the method section.
 - LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
 - Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
-- Search matches exact phrases, so unusual wording can miss relevant papers.
+- Plain searches match exact phrases, so unusual wording can miss relevant papers. Use `ti:` or `au:` fields for a known title or author.
 - PDF text extraction is imperfect, and scanned PDFs have no extractable text.
 - The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important. Rejected quotes are shown only with `--show-evidence` and recorded in run logs.
@@ -139,7 +146,7 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 - Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
 - Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
 - The evaluation set is small but now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
-- arXiv relevance search can bury canonical papers whose titles are reused by many newer papers. For example, an exact-title search for “Attention Is All You Need” or “Generative Adversarial Networks” did not return the original paper in the top four; the golden set uses more specific topic queries instead.
+- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author; live checks on 2026-12-01 returned the original Transformer and GAN papers first with those fields.
 - arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.
 
 ## Running tests

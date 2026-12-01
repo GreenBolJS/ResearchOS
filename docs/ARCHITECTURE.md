@@ -32,7 +32,7 @@ features import services and core; core imports nothing from the project except
 | `main.py` | Parse args, dispatch commands, format terminal output, own exit codes | `main`, `build_parser`, `ask_command`, `follow_up_loop`, `fetch_papers`, `summarize_papers` |
 | `config.py` | Resolve project paths, load `.env`, expose Groq settings | module constants |
 | `models.py` | Immutable `Paper` record | `Paper` |
-| `ingestion/arxiv_client.py` | Build `search_query`, fetch Atom XML, retry transient failures, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response` |
+| `ingestion/arxiv_client.py` | Build field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response` |
 | `ingestion/pdf_downloader.py` | Turn abs URL into PDF URL, derive safe ID, cached download, polite delay | `paper_id`, `pdf_url`, `download_pdf` |
 | `processing/pdf_text.py` | PDF → text with error detection | `extract_text`, `extract_text_to_file` |
 | `processing/passages.py` | Keyword extraction/scoring, reference stripping, chunking, best-passage selection | `keywords`, `best_passages`, `split_passages` |

@@ -33,13 +33,17 @@ MAX_HISTORY_TURNS = 2
 
 QUERY_SYSTEM_PROMPT = (
     "You turn a research question into arXiv search phrases. Reply with 3 "
-    "phrases, one per line, with no numbering, quotes, or explanation. "
+    "phrases, one per line, with no numbering or explanation. "
     "The search requires every word of a phrase to appear in a paper's title "
     "or abstract, so: keep each phrase to 2-4 words; include the core topic "
     "in EVERY phrase (for example 'oversmoothing graph neural', never just "
     "'residual connections'); make one phrase broad and the others more "
     "specific; and use spelling variants that authors use (for example "
-    "'over-smoothing GNN')."
+    "'over-smoothing GNN'). "
+    "If the question itself names a paper or author, or asks about one "
+    "well-known paper, you may target it with arXiv fields: au: for author "
+    "and ti: for title, quoting multi-word values (for example au:vaswani "
+    'or ti:"attention is all you need"). Do not invent titles or authors.'
 )
 
 ANSWER_SYSTEM_PROMPT = (
@@ -128,7 +132,9 @@ def generate_queries(question: str, api_key: str, model: str) -> list[str]:
     queries: list[str] = []
     for line in reply.splitlines():
         # Remove list markers like "- ", "* ", "1. " or "2) ", then stray quotes.
-        phrase = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip().strip('"')
+        phrase = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip()
+        if len(phrase) >= 2 and phrase[0] == phrase[-1] == '"':
+            phrase = phrase[1:-1].strip()
         if phrase and phrase not in queries:
             queries.append(phrase)
     return queries[:MAX_QUERIES] or [question]

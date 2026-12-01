@@ -47,6 +47,15 @@ def test_generate_queries_falls_back_to_question(monkeypatch):
     assert generate_queries("my question", "k", "m") == ["my question"]
 
 
+def test_generate_queries_preserves_field_quotes(monkeypatch):
+    reply = 'ti:"attention is all you need"\n"plain query"'
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert generate_queries("q", "k", "m") == [
+        'ti:"attention is all you need"',
+        "plain query",
+    ]
+
+
 def test_plain_text_strips_bold_and_italic():
     text = "1. **Restrict steps** - a *finite* number [1]."
     assert research_agent.plain_text(text) == "1. Restrict steps - a finite number [1]."

@@ -7,7 +7,7 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-11 | Author/title-aware arXiv search (`au:`, title variants) | M | `ingestion/arxiv_client.py` | Tests; canonical Transformer/GAN papers retrievable |
+| TD-24 | Record a cross-domain `--answers` baseline (coverage + support) | M | `docs/EVALUATION.md` | At least 3 non-GNN questions; date, model, coverage, and support recorded |
 
 ## P1 — Correctness and trust
 
@@ -51,6 +51,10 @@ No open P1 items.
 
 ## Closed
 
+- 2026-12-01: **TD-11** — `build_query` supports `au:`, `ti:`, and `abs:` fields with
+  quoted multi-word values and hyphen variants; the query planner may emit them.
+  Nine field-query tests plus a quote-preservation test; live checks returned the
+  original Transformer and GAN papers first.
 - 2026-12-01: **TD-07** — `--answers` evaluation reports answer coverage (expected
   arXiv IDs the answer actually cited), names uncited papers per question, and adds
   aggregate coverage plus coverage hits to the summary; tests added.

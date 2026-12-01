@@ -183,6 +183,11 @@ save_run(run: ResearchRun, path: Path) -> None
 default_run_path(question, directory=RUNS_DIR) -> Path
 ```
 
+`build_query` accepts explicit arXiv fields in the query: `au:` (author), `ti:`
+(title), and `abs:` (abstract). Quote multi-word values, for example
+`au:"Yoshua Bengio"` or `ti:"attention is all you need"`. Field clauses are ANDed
+with any plain words; plain-only queries keep the original wrapping behavior.
+
 ## 6. Versioning
 
 There are no released versions or tags. CLI flags, exit codes, JSON field names, and

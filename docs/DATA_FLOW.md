@@ -7,7 +7,8 @@ arXiv search/PDF requests and Groq chat-completions calls.
 
 ```
 user phrase
-  → build_query(match="phrase")           ti:"..." OR abs:"..."
+  → build_query(match="phrase")           ti:"..." OR abs:"...";
+                                          au:/ti:/abs: fields ANDed explicitly
   → GET export.arxiv.org/api/query        params: start=0, max_results, sortBy, sortOrder
   → parse_arxiv_response(xml)             Atom entries → Paper(title, authors, abstract, url)
   → main.format_paper()                   truncated terminal view
@@ -15,7 +16,9 @@ user phrase
 ```
 
 - `--sort relevance` maps to `sortBy=relevance`; `newest` to `submittedDate`.
-- Quotes in the user's phrase are stripped before building the query.
+- Plain quotes in the user's phrase are stripped before building the query. Explicit
+  field values such as `ti:"attention is all you need"` and `au:goodfellow` are kept
+  and combined with AND.
 - `--load` bypasses search and reads a saved JSON list.
 - No pagination: `start` is always 0.
 
@@ -55,10 +58,12 @@ Paper + optional data/text/<id>.txt
 ```
 question
   → generate_queries()             LLM: 3 phrases (list markers/quotes cleaned,
-                                   deduplicated, max 3; fallback: question)
+                                   deduplicated, max 3; fallback: question);
+                                   may include au:/ti: hints for named papers
   → for each phrase: search_arxiv(match="all_words"), sleep 3 s between calls
       query form: (ti:"w" OR abs:"w") AND ... ; hyphen variants tried;
-      stopwords dropped; oversmoothing/over-squashing normalized
+      stopwords dropped; oversmoothing/over-squashing normalized;
+      au:/ti:/abs: fields ANDed as explicit clauses
   → dedupe by Paper.url
   → [--full-text] rank by keyword overlap of title+abstract with question;
       top 2: download → extract_text → strip references → 3 passages × 800 chars,

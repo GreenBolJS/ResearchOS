@@ -95,6 +95,74 @@ def test_build_query_all_words_normalizes_oversmoothing_alias():
     assert 'ti:"oversmoothing"' in query
 
 
+def test_build_query_author_field():
+    assert (
+        arxiv_client.build_query("au:vaswani", match="all_words")
+        == 'au:"vaswani"'
+    )
+
+
+def test_build_query_quoted_author_field_keeps_phrase():
+    assert (
+        arxiv_client.build_query('au:"Yoshua Bengio"', match="phrase")
+        == 'au:"Yoshua Bengio"'
+    )
+
+
+def test_build_query_title_field_tries_hyphen_variants():
+    assert (
+        arxiv_client.build_query("ti:over-smoothing", match="all_words")
+        == '(ti:"over-smoothing" OR ti:"oversmoothing")'
+    )
+
+
+def test_build_query_abstract_field_keeps_phrase():
+    assert (
+        arxiv_client.build_query('abs:"graph topology"', match="phrase")
+        == 'abs:"graph topology"'
+    )
+
+
+def test_build_query_combines_author_and_title_fields():
+    assert (
+        arxiv_client.build_query(
+            'au:goodfellow ti:"generative adversarial networks"', match="all_words"
+        )
+        == 'au:"goodfellow" AND ti:"generative adversarial networks"'
+    )
+
+
+def test_build_query_groups_plain_words_after_a_field():
+    assert (
+        arxiv_client.build_query("au:vaswani attention is all you need", match="phrase")
+        == 'au:"vaswani" AND '
+        '(ti:"attention is all you need" OR abs:"attention is all you need")'
+    )
+
+
+def test_build_query_does_not_treat_a_suffix_as_a_field():
+    assert (
+        arxiv_client.build_query("anti:hero", match="all_words")
+        == '(ti:"anti:hero" OR abs:"anti:hero")'
+    )
+
+
+def test_build_query_ignores_an_empty_field_prefix():
+    assert (
+        arxiv_client.build_query("au: graph networks", match="phrase")
+        == 'ti:"graph networks" OR abs:"graph networks"'
+    )
+
+
+def test_search_arxiv_sends_field_query(monkeypatch):
+    captured = fake_arxiv(monkeypatch)
+    search_arxiv('ti:"attention is all you need"', max_results=1)
+    assert (
+        captured["params"]["search_query"]
+        == 'ti:"attention is all you need"'
+    )
+
+
 def test_search_arxiv_retries_a_timeout(monkeypatch):
     calls = []
 

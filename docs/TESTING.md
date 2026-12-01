@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**147 passed in 0.12 s**, exit 0, on Python 3.14.5 (2026-12-01).
+**157 passed in 0.11 s**, exit 0, on Python 3.14.5 (2026-12-01).
 
 Useful variants:
 
@@ -26,8 +26,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 |---|---:|---|
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 25 | Pure citation parsing, renumbering, quote verification, rejected quotes, verdicts |
-| `tests/test_research_agent.py` | 20 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage |
-| `tests/test_arxiv_client.py` | 18 | Query building, XML parsing, retries, sort/match validation |
+| `tests/test_research_agent.py` | 21 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, field-quote preservation |
+| `tests/test_arxiv_client.py` | 27 | Query building (including `au:`/`ti:`/`abs:` fields), XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 19 | Golden-set loading, recall, answer coverage, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
 | `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
 | `tests/test_groq_client.py` | 6 | Request shape, error mapping, 429 retry |
@@ -78,6 +78,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
   logs without the field default to zero for backward compatibility.
 - Answer coverage compares expected arXiv IDs with papers the answer actually cited;
   uncited expected papers are named per question.
+- Field-query tests lock `au:`, `ti:`, and `abs:` clause building and confirm plain
+  queries keep their old query strings.
 - Rejected checker quotes are retained on the result, shown with `--show-evidence`,
   and serialized in run logs.
 

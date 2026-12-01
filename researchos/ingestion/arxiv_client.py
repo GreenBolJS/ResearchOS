@@ -23,6 +23,9 @@ SORT_OPTIONS = {
 }
 
 STOPWORDS = {"a", "an", "and", "for", "in", "of", "on", "the", "to", "with"}
+FIELD_TOKEN = re.compile(
+    r'\b(au|ti|abs):(?:"([^"]*)"|([^\s"]*))|"([^"]*)"|([^\s"]+)'
+)
 
 
 def _normalize_aliases(text: str) -> str:
@@ -30,6 +33,40 @@ def _normalize_aliases(text: str) -> str:
     for plain, hyphenated in HYPHEN_ALIASES.items():
         text = re.sub(rf"\b{plain}\b", hyphenated, text, flags=re.IGNORECASE)
     return text
+
+
+def _has_field(query: str) -> bool:
+    """True when the query uses an explicit au:/ti:/abs: field."""
+    return re.search(r"\b(?:au|ti|abs):", query) is not None
+
+
+def _tokens(query: str) -> list[tuple[str, str]]:
+    """Split a query into (field, value) pairs; field is '' for plain words."""
+    tokens = []
+    for match in FIELD_TOKEN.finditer(query):
+        field = match.group(1) or ""
+        value = (
+            match.group(2)
+            or match.group(4)
+            or match.group(3)
+            or match.group(5)
+            or ""
+        )
+        if value:
+            tokens.append((field, value))
+    return tokens
+
+
+def _field_clause(field: str, value: str) -> str:
+    """Build one explicit-field clause, trying hyphenated and plain spellings."""
+    if field == "au":
+        return f'au:"{value}"'
+    value = _normalize_aliases(value)
+    variants = [value]
+    if "-" in value:
+        variants.append(value.replace("-", ""))
+    clauses = [f'{field}:"{variant}"' for variant in variants]
+    return f"({' OR '.join(clauses)})" if len(clauses) > 1 else clauses[0]
 
 
 def _word_clause(word: str) -> str:
@@ -41,6 +78,11 @@ def _word_clause(word: str) -> str:
     return "(" + " OR ".join(parts) + ")"
 
 
+def _phrase_clause(value: str) -> str:
+    """Search a plain phrase in either the title or the abstract."""
+    return f'(ti:"{value}" OR abs:"{value}")'
+
+
 def build_query(query: str, match: str = "phrase") -> str:
     """Build an arXiv search_query string.
 
@@ -48,16 +90,55 @@ def build_query(query: str, match: str = "phrase") -> str:
     all_words: every word (ignoring stopwords) must appear in the title or
                abstract, in any order. Hyphenated words also try the
                unhyphenated spelling, and common compounds are normalized.
+
+    Both modes accept explicit arXiv fields: ``au:`` (author), ``ti:`` (title),
+    and ``abs:`` (abstract). Quote multi-word values, for example
+    ``au:"Yoshua Bengio"`` or ``ti:"attention is all you need"``. A query with
+    no explicit field keeps the original wrapping behavior.
     """
-    cleaned = query.replace('"', "")
-    if match == "phrase":
-        return f'ti:"{cleaned}" OR abs:"{cleaned}"'
-    if match == "all_words":
+    if match not in {"phrase", "all_words"}:
+        raise ValueError(
+            f"Unknown match mode '{match}'. Choose 'phrase' or 'all_words'."
+        )
+
+    query = re.sub(r"\b(?:au|ti|abs):(?=\s|$)", "", query).strip()
+    if not _has_field(query):
+        cleaned = query.replace('"', "")
+        if match == "phrase":
+            return f'ti:"{cleaned}" OR abs:"{cleaned}"'
         cleaned = _normalize_aliases(cleaned)
         words = [w for w in cleaned.split() if w.lower() not in STOPWORDS]
         words = words or cleaned.split()
         return " AND ".join(_word_clause(word) for word in words)
-    raise ValueError(f"Unknown match mode '{match}'. Choose 'phrase' or 'all_words'.")
+
+    tokens = _tokens(query)
+    if match == "phrase":
+        parts = []
+        plain = []
+        for field, value in tokens:
+            if field:
+                if plain:
+                    parts.append(_phrase_clause(" ".join(plain)))
+                    plain = []
+                parts.append(_field_clause(field, value))
+            else:
+                plain.append(value)
+        if plain:
+            parts.append(_phrase_clause(" ".join(plain)))
+        return " AND ".join(parts)
+
+    parts = []
+    plain_words = []
+    for field, value in tokens:
+        if field:
+            parts.append(_field_clause(field, value))
+        else:
+            plain_words.extend(value.split())
+    if plain_words:
+        words = [w for w in plain_words if w.lower() not in STOPWORDS]
+        words = words or plain_words
+        parts.extend(_word_clause(_normalize_aliases(word)) for word in words)
+    return " AND ".join(parts)
 
 
 def _clean(text: str) -> str:

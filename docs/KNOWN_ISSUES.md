@@ -54,10 +54,12 @@ quality on real papers has not been measured in this repository.
 
 ## B. Retrieval
 
-### KI-10 — Exact titles are not always enough (medium)
+### KI-10 — Field hints are optional (low)
 arXiv relevance search can bury canonical papers whose titles are reused by newer
-papers ("Attention Is All You Need", "Generative Adversarial Networks"). More specific
-topic queries retrieve them. Author/title-aware search is not implemented (TD-11).
+papers ("Attention Is All You Need", "Generative Adversarial Networks"). `build_query`
+now supports `au:`, `ti:`, and `abs:` fields, and the query planner may add them for
+named papers; live checks return the original Transformer and GAN papers first. Results
+still depend on the planner choosing a field hint. TD-11 closed 2026-12-01.
 
 ### KI-11 — arXiv rate limits are real (medium)
 Sustained searches return HTTP 429. The client retries 4 attempts with 5/10/20 s

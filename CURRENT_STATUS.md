@@ -12,16 +12,16 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **147 passed** (`python -m pytest -q`, 0.10 s, exit 0).
+- Test suite: **157 passed** (`python -m pytest -q`, 0.11 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
   1 question, recall 0.50 (the known weak over-smoothing question).
-- Live `--answers` baseline recorded on 2026-12-01: 3 questions, 13 claims, 6 supported
-  (**0.46**), 0 unchecked, model `openai/gpt-oss-120b`. That run predates the new
-  answer-coverage metric.
-- Answer coverage is now reported by `--answers`: it counts expected papers the answer
-  actually cited and names the ones it did not.
+- Live `--answers` coverage baseline recorded on 2026-12-01 (14:26): 3 questions,
+  answer coverage **2/8 (0.25)**, 12 claims, 8 supported (0.67), 0 unchecked, model
+  `openai/gpt-oss-120b`. An earlier 14:18 run (13 claims, 0.46) predates coverage.
+- Field-aware arXiv search (`au:`, `ti:`, `abs:`) is implemented and live-checked:
+  canonical Transformer and GAN papers returned first.
 - Still unverified live: `--summarize`, real PDF download/extract, `--full-text`.
 
 ## 2. Implemented and tested
@@ -30,6 +30,7 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 |---|---|---|
 | Immutable `Paper` record | `models.py` | `tests/test_models.py` |
 | arXiv phrase search, `--sort`, result parsing | `ingestion/arxiv_client.py` | `tests/test_arxiv_client.py` |
+| Field-aware search: `au:`, `ti:`, `abs:` with quoted values | `ingestion/arxiv_client.py` | tests + live field queries |
 | Agent all-words queries with hyphen aliases | `ingestion/arxiv_client.py` | `tests/test_arxiv_client.py` |
 | arXiv timeout/429/5xx retries with backoff | `ingestion/arxiv_client.py` | `tests/test_arxiv_client.py` |
 | PDF download, cache, safe filenames, atomic replace | `ingestion/pdf_downloader.py` | `tests/test_pdf_downloader.py` |
@@ -80,34 +81,45 @@ Exit 0. One question, 12 papers retrieved, 3 of 6 expected found, recall 0.50,
 no LLM call. `--answers`, `--generated-queries`, or a question without fixed queries
 still requires credentials and says so.
 
-### `--answers` baseline (2026-12-01, 14:18 local)
+### `--answers` coverage baseline (2026-12-01, 14:26 local)
 
 ```bash
 python -m researchos.evaluation --answers --limit 3
 ```
 
-Exit 0; 3 questions, 0 failed. Model `openai/gpt-oss-120b`. Three Groq 429s were
+Exit 0; 3 questions, 0 failed. Model `openai/gpt-oss-120b`. Two Groq 429s were
 retried after 25 s each.
 
 | Metric | Value |
 |---|---|
 | Retrieval hits | 2/3 |
 | Mean recall | 0.67 |
-| Claims | 13 |
-| Supported | 6 (0.46) |
-| Verdicts | 6 supported, 5 partial, 2 unverified, 0 unsupported |
+| Answer coverage | 2/8 (0.25) |
+| Coverage hits | 2/3 |
+| Claims | 12 |
+| Supported | 8 (0.67) |
+| Verdicts | 8 supported, 2 partial, 2 unverified, 0 unsupported |
 | Unchecked | 0 |
 
-The first question retrieved 11 papers but 0 of 6 expected papers, so its 0.80 support
-rate measures answer/checker behavior, not retrieval quality. The subset is GNN-only;
-recorded details are in `docs/EVALUATION.md`. This run predates answer coverage, so
-coverage is not available for it; a rerun will report both metrics.
+An earlier 14:18 run (13 claims, 6 supported at 0.46) predates coverage; both runs are
+recorded in `docs/EVALUATION.md` and are separate samples, not a trend. The first
+question retrieved 10 papers but 0 of 6 expected papers, so its 0.80 support rate
+measures answer/checker behavior, not retrieval quality.
+
+### Field-query spot check (2026-12-01)
+
+| Query | Top result |
+|---|---|
+| `ti:"attention is all you need"` | `1706.03762v7` Attention Is All You Need |
+| `au:goodfellow ti:"generative adversarial networks"` | `1406.2661v1` Generative Adversarial Networks |
+
+Both requests exited 0. These are spot checks, not a retrieval baseline.
 
 ## 4. Partially implemented / needs verification
 
 | Item | State |
 |---|---|
-| `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions: 13 claims, 6 supported (0.46), 0 unchecked. That run predates answer coverage; no cross-domain answer baseline yet. |
+| `--answers` evaluation baseline | Coverage recorded 2026-12-01 on 3 GNN questions: 2/8 (0.25), 12 claims, 8 supported (0.67), 0 unchecked. No cross-domain answer baseline yet. |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
@@ -120,7 +132,6 @@ coverage is not available for it; a rerun will report both metrics.
 - Database, ORM, migrations (JSON files only).
 - User accounts, auth, multi-user support.
 - Additional paper sources (Semantic Scholar, OpenAlex, PubMed).
-- Author/title-aware arXiv search (`au:`) — identified improvement, not built.
 - Packaging (`pyproject.toml`), CI, linters, type checking.
 - License decision (`README.md` says "To be decided").
 - Docker/deployment artifacts.
@@ -129,11 +140,12 @@ coverage is not available for it; a rerun will report both metrics.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 147 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 157 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
-| Live `--answers` baseline | `python -m researchos.evaluation --answers --limit 3` | exit 0, 13 claims, support 0.46, 0 unchecked; predates coverage |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 147 functions in 13 files |
+| Live `--answers` coverage | `python -m researchos.evaluation --answers --limit 3` | exit 0, coverage 0.25, support 0.67, 0 unchecked |
+| Live field queries | `ti:"attention..."`, `au:goodfellow ti:"..."` | canonical papers first |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 157 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
@@ -142,14 +154,16 @@ Not run: `--summarize`, real PDF download/extract, `--full-text` live.
 ## 7. Current risks
 
 1. **Unjudged claims**: now visible, but the checker can still skip claims.
-2. **Evaluation sample size**: answer coverage and support are measured, but only 3 GNN
+2. **Evaluation sample size**: coverage and support are measured, but only 3 GNN
    questions have a recorded answer baseline; no cross-domain answer run yet.
-3. **Unverified live paths**: summarizer, PDF extraction, `--full-text`.
-4. **No packaging/CI**: regressions are caught only when someone runs pytest.
+3. **Field hints are optional**: generated queries only use `au:`/`ti:` when the planner
+   emits them, so canonical papers can still be buried.
+4. **Unverified live paths**: summarizer, PDF extraction, `--full-text`.
+5. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Start author/title-aware arXiv search (TD-11); it targets the same weak questions seen
-in the 0.50 retrieval run. Then rerun `--answers` to record coverage alongside support,
-ideally on a cross-domain subset. The coverage metric is implemented and unit-tested;
-the first answer baseline simply predates it.
+Record a cross-domain `--answers` baseline (coverage plus support) so the metric is not
+GNN-only. Then choose between the retrieval-depth experiment (TD-12) and section-aware
+passage selection (TD-14) based on whether misses come from retrieval or from evidence
+selection. TD-11 is closed; field syntax is available but the planner must use it.

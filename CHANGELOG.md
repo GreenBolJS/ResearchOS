@@ -31,6 +31,9 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Answer coverage in `--answers` evaluation: expected arXiv papers the answer actually
   cited, uncited expected papers named per question, and aggregate coverage plus
   coverage hits in the summary.
+- Field-aware arXiv search: `build_query` supports `au:` (author), `ti:` (title), and
+  `abs:` (abstract) with quoted multi-word values and hyphen variants; the query
+  planner may emit `au:`/`ti:` hints for named or well-known papers.
 - Rejected checker quotes are stored on each result, printed as `rejected [n]` with
   `--show-evidence`, and written to run logs under `results[*].rejected`.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
@@ -43,6 +46,8 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   cited papers, preserving its public signature.
 - `--show-evidence` now prints rejected checker quotes as well as verified evidence;
   rejected quotes are also stored in run logs.
+- The query-planning prompt now allows `au:`/`ti:` field hints when the question names
+  a paper or author; plain queries build the same strings as before.
 - `context.md` no longer contains the step-by-step progress table; that history was
   moved here.
 - Follow-up run-log semantics are documented as intentional: session-wide
@@ -60,10 +65,17 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - First live `--answers` baseline (2026-12-01, `openai/gpt-oss-120b`, 3 GNN questions):
   exit 0, 13 claims, 6 supported (0.46), 0 unchecked; 3 Groq 429s retried after 25 s.
   This run predates the answer-coverage metric.
+- Live `--answers` coverage baseline (2026-12-01, `openai/gpt-oss-120b`, 3 GNN
+  questions): exit 0, answer coverage 2/8 (0.25), 12 claims, 8 supported (0.67),
+  0 unchecked; 2 Groq 429s retried.
+- Live field queries (2026-12-01): `ti:"attention is all you need"` returned
+  1706.03762 first; `au:goodfellow ti:"generative adversarial networks"` returned
+  1406.2661 first.
 - Test suite: 141 passed.
 - Test suite after the evaluation-denominator fix: 143 passed.
 - Test suite after rejected-quote reporting: 144 passed.
 - Test suite after answer-coverage reporting: 147 passed.
+- Test suite after field-aware search: 157 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 
