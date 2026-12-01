@@ -108,9 +108,10 @@ eval/questions.json
   → per question:
       retrieval-only: fixed queries or generate_queries(); gather_papers(); compare
       --answers: research() with a temp log file; read log; count verdicts
+                 plus unchecked_claims so skipped claims stay in the denominator
   → measure_recall(): expected arXiv IDs vs retrieved URLs
   → print per-question recall/missing; summary hits, mean recall, and with
-    --answers: claims, supported, support rate, verdict breakdown
+    --answers: claims, supported, support rate, verdict breakdown, unchecked
 ```
 
 - `paper_key()` strips the `/abs/` prefix and trailing `vN`.

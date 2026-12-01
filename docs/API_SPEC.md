@@ -108,10 +108,11 @@ retrieval evaluation runs without them.
 
 | Variable | Required for | Notes |
 |---|---|---|
-| `GROQ_API_KEY` | `--ask`, `--summarize`, evaluation | Read from `.env` at import time |
+| `GROQ_API_KEY` | `--ask`, `--summarize`, evaluation modes that call the LLM (`--answers`, `--generated-queries`, or questions without fixed queries) | Read from `.env` at import time |
 | `GROQ_MODEL` | same | Free-text model identifier; no default |
 
-A missing value produces exit 1 with a message naming both variables.
+A missing value produces exit 1 with a message naming both variables when the selected
+mode needs the LLM. Fixed-query retrieval evaluation does not read either variable.
 
 ## 4. On-disk interface
 

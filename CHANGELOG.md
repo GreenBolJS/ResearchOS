@@ -25,6 +25,9 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Fixed-query retrieval evaluation runs without Groq credentials; credential checks
   now apply only to `--answers`, `--generated-queries`, or questions lacking fixed
   queries.
+- `--answers` evaluation counts claims the checker skipped (`unchecked_claims`) in the
+  support-rate denominator and reports them in per-question and summary output, so a
+  partial checker reply cannot inflate the rate.
 - Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,
@@ -48,6 +51,7 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Credential-free evaluation (`GROQ_API_KEY= GROQ_MODEL= ... --limit 1`): exit 0,
   one question, recall 0.50, no LLM call.
 - Test suite: 141 passed.
+- Test suite after the evaluation-denominator fix: 143 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

@@ -207,7 +207,63 @@ def test_evaluate_question_answers_mode_reads_log(monkeypatch, tmp_path):
     assert result.claims == 2
     assert result.supported == 1
     assert result.unverified == 1
+    assert result.unchecked == 0
     assert result.support_rate == 0.5
+
+
+def test_evaluate_question_counts_unchecked_claims_in_support_rate(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion("q1", "Why?", ("2202.12508",))
+
+    def fake_research(
+        question, api_key, model, results_per_query, delay, full_text, log_path
+    ):
+        log_path.write_text(
+            json.dumps(
+                {
+                    "queries": ["q"],
+                    "papers": [
+                        {"url": "http://arxiv.org/abs/2202.12508v1"}
+                    ],
+                    "results": {"1": {"verdict": "SUPPORTED"}},
+                    "unchecked_claims": [
+                        {"number": 2, "claim": "2. Skipped claim [1]."},
+                        {"number": 3, "claim": "3. Another skipped claim [1]."},
+                    ],
+                }
+            )
+        )
+        return "Answer.", []
+
+    monkeypatch.setattr(evaluation, "research", fake_research)
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=True,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.claims == 3
+    assert result.supported == 1
+    assert result.unchecked == 2
+    assert result.support_rate == pytest.approx(1 / 3)
+
+
+def test_print_result_reports_unchecked_claims(capsys):
+    item = evaluation.EvalQuestion("q1", "Why?", ("2202.12508",))
+    result = evaluation.EvalResult(
+        question=item, claims=3, supported=1, unchecked=2
+    )
+
+    evaluation.print_result(1, 1, result, show_claims=True)
+
+    output = capsys.readouterr().out
+    assert "2 unchecked" in output
+    assert "support rate: 0.33" in output
 
 
 def test_main_requires_credentials_for_llm_modes(monkeypatch, capsys):

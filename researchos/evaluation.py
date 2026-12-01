@@ -44,6 +44,7 @@ class EvalResult:
     partial: int = 0
     unverified: int = 0
     unsupported: int = 0
+    unchecked: int = 0
     error: str = ""
 
     @property
@@ -142,12 +143,15 @@ def evaluate_question(
             data = json.loads(log_path.read_text(encoding="utf-8"))
             result.queries = data.get("queries", [])
             urls = [paper["url"] for paper in data.get("papers", [])]
-            verdicts = count_verdicts(data.get("results", {}))
-            result.claims = sum(verdicts.values())
+            results = data.get("results", {})
+            unchecked_claims = data.get("unchecked_claims", [])
+            verdicts = count_verdicts(results)
+            result.claims = len(results) + len(unchecked_claims)
             result.supported = verdicts["SUPPORTED"]
             result.partial = verdicts["PARTIAL"]
             result.unverified = verdicts["UNVERIFIED"]
             result.unsupported = verdicts["UNSUPPORTED"]
+            result.unchecked = len(unchecked_claims)
         else:
             if item.queries and not generated_queries:
                 result.queries = list(item.queries)
@@ -185,7 +189,7 @@ def print_result(index: int, total: int, result: EvalResult, show_claims: bool) 
         print(
             f"  claims: {result.claims} ({result.supported} supported, "
             f"{result.partial} partial, {result.unverified} unverified, "
-            f"{result.unsupported} unsupported)"
+            f"{result.unsupported} unsupported, {result.unchecked} unchecked)"
         )
         print(f"  support rate: {result.support_rate:.2f}")
 
@@ -210,7 +214,8 @@ def print_summary(results: list[EvalResult], answers: bool) -> None:
             f"  verdicts: {supported} supported, "
             f"{sum(result.partial for result in completed)} partial, "
             f"{sum(result.unverified for result in completed)} unverified, "
-            f"{sum(result.unsupported for result in completed)} unsupported"
+            f"{sum(result.unsupported for result in completed)} unsupported, "
+            f"{sum(result.unchecked for result in completed)} unchecked"
         )
 
 

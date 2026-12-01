@@ -7,7 +7,8 @@
 1. **Retrieval recall** — of the arXiv papers expected for a question, how many were
    retrieved?
 2. **Citation support** (`--answers`) — how many answer claims were judged
-   `SUPPORTED` versus partial/unverified/unsupported.
+   `SUPPORTED` versus partial/unverified/unsupported, with claims the checker
+   skipped kept in the denominator as unchecked.
 
 It is a regression check, not a benchmark.
 
@@ -36,8 +37,12 @@ forces the LLM query path and measures end-to-end variability instead.
   `missing` IDs.
 - **Summary:** question count and failures, `retrieval hits` (questions with ≥1 expected
   paper), `mean recall` over completed questions.
-- **With `--answers`:** claim count, supported count, support rate
-  (`supported / claims`), and the full verdict breakdown.
+- **With `--answers`:** claim count (judged plus unchecked), supported count,
+  support rate (`supported / claims`), and the full verdict breakdown including
+  unchecked.
+
+A claim the checker skipped is counted as unchecked, not silently dropped. This keeps
+the support rate conservative and makes checker coverage visible in the summary.
 
 `paper_key()` strips the `/abs/` prefix and a trailing `vN`, so version changes do not
 break matching.
@@ -96,7 +101,9 @@ support rate until one is run, logged, and recorded here with the model name.
    checker behavior as much as answer quality.
 7. **No answer-coverage metric.** A run can retrieve all expected papers and never
    cite them; retrieval recall would still look perfect.
-8. **Model drift.** Generated-query and answer results depend on the model in `.env`.
+8. **Unchecked claims are unmeasured, not supported.** They stay in the support-rate
+   denominator, so a partial checker reply lowers the rate rather than disappearing.
+9. **Model drift.** Generated-query and answer results depend on the model in `.env`.
    Record the model name and date with any baseline.
 
 ## 7. Adding questions

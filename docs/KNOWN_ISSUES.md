@@ -1,6 +1,6 @@
 # Known Issues
 
-Status as of 2026-11-30. Severity reflects impact on trust or usability, not ease of
+Status as of 2026-12-01. Severity reflects impact on trust or usability, not ease of
 fixing. IDs match `TODO.md` where work is planned.
 
 ## A. Correctness and trust
@@ -26,7 +26,8 @@ If the checker returns prose, or fewer `n|VERDICT|QUOTES` lines than there are c
 `parse_judgements()` leaves some claims unjudged. Since 2026-12-01 the CLI prints
 `Warning: checker judged X of Y claims; unchecked: 2, 4` and the run log records
 `unchecked_claims` with each number and claim text. The claims are still unjudged;
-this is a reporting fix, not a parsing guarantee. TD-09 closed.
+this is a reporting fix, not a parsing guarantee. The evaluation harness now counts
+these claims in the support-rate denominator instead of dropping them. TD-09 closed.
 
 ### KI-05 — Answers can overreach the source's setting (medium)
 The prompt requires naming a setting when a result is domain-specific, but a

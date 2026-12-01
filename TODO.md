@@ -7,7 +7,7 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run |
+| TD-06 | Record an `--answers` baseline (verdict counts, support rate, model, date) | M | `docs/EVALUATION.md` | Numbers reproducible from a logged run; unchecked claims stay in the denominator |
 | TD-08 | Print rejected checker quotes on failure (or add a debug flag) | S | `agents/citations.py`, `main.py` | Rejected quote visible; documented |
 
 ## P1 — Correctness and trust
@@ -55,6 +55,9 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## Closed
 
+- 2026-12-01: **TD-23** — `--answers` evaluation counts `unchecked_claims` in the
+  support-rate denominator and reports them per question and in the summary; test
+  added. This keeps TD-06 baselines honest when the checker skips claims.
 - 2026-12-01: **TD-05** — fixed-query retrieval evaluation runs without Groq
   credentials; LLM modes still fail fast. Verified live with `--limit 1`.
 - 2026-12-01: **TD-09** — partial checker replies now name unchecked claim numbers in

@@ -42,7 +42,7 @@ features import services and core; core imports nothing from the project except
 | `agents/citations.py` | Pure citation logic: parse, renumber, verify quotes, verdicts, annotate | `renumber_citations`, `apply_evidence`, `annotate_claims`, `summarize_verdicts` |
 | `storage/json_store.py` | Save/load `Paper` lists | `save_papers`, `load_papers`, `default_save_path` |
 | `storage/run_store.py` | `ResearchRun` record and JSON serialization | `ResearchRun`, `save_run`, `default_run_path` |
-| `evaluation.py` | Golden-set harness for recall and verdict metrics | `load_questions`, `measure_recall`, `evaluate_question`, `main` |
+| `evaluation.py` | Golden-set harness for recall and verdict metrics, including unchecked claims | `load_questions`, `measure_recall`, `evaluate_question`, `main` |
 
 ## 3. Command dispatch
 

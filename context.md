@@ -1,6 +1,6 @@
 # ResearchOS — Project Context
 
-Last updated: 2026-11-30. This file is a stable overview. For live status see
+Last updated: 2026-12-01. This file is a stable overview. For live status see
 `CURRENT_STATUS.md`; for the latest session see `HANDOFF.md`.
 
 ## 1. Purpose
@@ -42,7 +42,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/` | No database, no migrations |
-| Tests | `pytest` | 141 tests, no network or API key needed |
+| Tests | `pytest` | 143 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
 Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`.
@@ -121,7 +121,8 @@ Caches are keyed by arXiv ID; delete a file to regenerate it. See
 
 `researchos/config.py` loads `.env` at import time and exposes paths plus:
 
-- `GROQ_API_KEY` — required for `--ask`, `--summarize`, and evaluation.
+- `GROQ_API_KEY` — required for `--ask`, `--summarize`, and evaluation modes that
+  call the LLM (`--answers`, `--generated-queries`, or questions without fixed queries).
 - `GROQ_MODEL` — required for the same; the project does not pin a default model.
 
 Use `.env.example` as the template. Never commit `.env`.

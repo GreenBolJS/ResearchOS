@@ -1,7 +1,7 @@
 # ResearchOS — Current Status
 
 Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: commit
-making fixed-query evaluation credential-free. Working tree: clean after that commit.
+making answer evaluation count unchecked claims. Working tree: clean after that commit.
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -12,7 +12,7 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **141 passed** (`python -m pytest -q`, 0.11 s, exit 0).
+- Test suite: **143 passed** (`python -m pytest -q`, 0.13 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
@@ -41,6 +41,7 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | CLI flags, output, exit codes | `main.py` | `tests/test_main.py` |
 | Golden-set recall and verdict metrics | `evaluation.py` | `tests/test_evaluation.py` |
 | Credential-free fixed-query retrieval evaluation | `evaluation.py` | tests + live run |
+| `--answers` evaluation counts unchecked claims in the denominator | `evaluation.py` | `tests/test_evaluation.py` |
 | Interactive follow-ups reusing loaded sources | `main.py`, `agents/research_agent.py` | tests + live runs |
 
 ## 3. Live verification
@@ -76,7 +77,7 @@ still requires credentials and says so.
 
 | Item | State |
 |---|---|
-| `--answers` evaluation baseline | Harness exists; no recorded baseline (no run performed) |
+| `--answers` evaluation baseline | Harness exists; no recorded baseline (no run performed). Unchecked claims now stay in the support-rate denominator. |
 | PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
@@ -99,10 +100,10 @@ still requires credentials and says so.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 141 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 143 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 141 functions in 13 files |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 143 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
@@ -117,6 +118,8 @@ Not run: `--summarize`, real PDF download/extract, `--answers`, `--full-text` li
 
 ## 8. Recommended next milestone
 
-Record an `--answers` baseline with the model name and date (TD-06), then add the
-answer-coverage metric (TD-07). After that, start author/title-aware arXiv search
-(TD-11); it targets the same weak questions seen in the 0.50 retrieval run.
+Record an `--answers` baseline with the model name and date (TD-06). The support-rate
+denominator now includes unchecked claims, so the baseline will not overstate coverage.
+Then add the answer-coverage metric (TD-07) and surface rejected checker quotes (TD-08).
+After that, start author/title-aware arXiv search (TD-11); it targets the same weak
+questions seen in the 0.50 retrieval run.

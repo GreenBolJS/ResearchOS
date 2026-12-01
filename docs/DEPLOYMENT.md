@@ -86,8 +86,9 @@ cleanup. Back up `data/runs/` if runs matter; do not back up `.env` into a repos
 - `requirements.txt` uses minimum versions and there is no lockfile.
 - `GROQ_MODEL` is a free-text string; answers and generated queries vary by model.
 - arXiv content and relevance ranking change over time.
-- Run logs record no model name, package version, or prompt version, so old logs
-  cannot be fully reproduced.
+- Run logs written before 2026-12-01 lack a model name and package version; current
+  logs record both but not the prompt version or full prompts, so old runs cannot be
+  fully reproduced.
 
 ## 9. Future hosting (not implemented)
 
