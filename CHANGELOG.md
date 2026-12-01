@@ -93,6 +93,12 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   local, `openai/gpt-oss-120b`): exit 0, **4/4 retrieval hits, mean recall 1.00**, up
   from 1/4 (0.25) before the planner rewrite. Every question's third query was an
   exact-title `ti:` clause for its landmark paper.
+- Full-set generated-query retrieval (2026-12-01, finished 17:33 local,
+  `openai/gpt-oss-120b`, 18 questions): exit 0, **13/18 retrieval hits, mean recall
+  0.65**, against 18/18 and
+  0.88 for fixed queries on the same questions. The 4/4 cross-domain result does not
+  generalize: multi-paper questions get one field query, and two landmark titles were
+  misremembered well enough to return zero papers.
 - Real-PDF passage sample (`2202.12508`): selected excerpts came from the method,
   empirical evaluation, and conclusion after numbered-section inference.
 - Test suite: 141 passed.

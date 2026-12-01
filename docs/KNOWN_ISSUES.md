@@ -70,11 +70,17 @@ papers ("Attention Is All You Need", "Generative Adversarial Networks"). `build_
 supports `au:`, `ti:`, and `abs:` fields and the query planner may add them; since
 2026-12-01 the prompt requires the **complete title** for a landmark paper it
 recognizes. Generated-query retrieval on the 4-question cross-domain subset rose from
-1/4 hits to 4/4 (mean recall 1.00). Residual risk: the planner must actually know the
-title and author, and a misremembered title retrieves nothing, so the prompt tells it
-to use a plain phrase when unsure. A partial title is the recorded failure mode:
-`ti:"retrieval-augmented generation"` did not reach `2005.11401`, the complete title
-did. TD-11 and TD-13 closed 2026-12-01.
+1/4 hits to 4/4 (mean recall 1.00), but the full 18-question set scores 13/18 (0.65)
+against 18/18 (0.88) for fixed queries.
+
+Residual risk, now measured: the planner must know the title exactly. A partial title
+is one failure mode (`ti:"retrieval-augmented generation"` did not reach `2005.11401`),
+and a near-miss is worse because it returns nothing: `ti:"An Image is Worth 16x16
+Pixels"` yields 0 results where `…Words` finds `2010.11929`, and `ti:"Generative
+Adversarial Nets"` drops `1406.2661` where `…Networks` returns it first. The prompt
+tells the model to use a plain phrase when unsure; it still chose a title in both
+cases. TD-27 tracks recovering a query slot when a field query returns no papers.
+TD-11 and TD-13 closed 2026-12-01.
 
 ### KI-11 — arXiv rate limits are real (medium)
 Sustained searches return HTTP 429. The client retries 4 attempts with 5/10/20 s

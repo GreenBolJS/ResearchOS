@@ -256,8 +256,78 @@ query with the complete title plus a distinctive term. Partial titles were the f
 Earlier readings while the prompt was being edited (no log kept) were 0/4 with
 topic-only spellings and 3/4 once exact titles appeared, with RAG still at 0/1 for the
 partial title. These are successive samples of the same prompt being edited, not a
-controlled A/B, and one 4-question sample is directional evidence only. TD-13 closed;
-TD-26 tracks repeating this on all 18 questions.
+controlled A/B, and one 4-question sample is directional evidence only. TD-13 closed.
+
+### Full-set generated-query baseline (2026-12-01, finished 17:33 local)
+
+```bash
+python -m researchos.evaluation --generated-queries
+```
+
+Configuration: all 18 golden questions, generated queries, `--per-query 4`,
+`--delay 5`. Exit 0; 0 of 18 failed; 54 arXiv searches with no retries in the log.
+Model `openai/gpt-oss-120b`. TD-26.
+
+| Metric | Generated queries | Fixed queries (2026-11-30) |
+|---|---|---|
+| Retrieval hits | **13/18** | 18/18 |
+| Mean recall | **0.65** | 0.88 |
+| Failed questions | 0 | 0 |
+
+Per question:
+
+| # | id | found/expected | recall | Emitted field query | Outcome |
+|---|---|---|---|---|---|
+| 1 | over-smoothing-approaches | 0/6 | 0.00 | `ti:"PairNorm: Tackling Oversmoothing in GNNs"` | title is real (`1909.12223`) but outside the six expected; one field query cannot cover six methods |
+| 2 | residual-connections | 1/1 | 1.00 | `ti:"DeepGCN: Going Deeper with Graph Convolutional Networks"` | hit anyway; the plain phrases carried it |
+| 3 | deep-supervision | 1/1 | 1.00 | `ti:"Understanding the Limitations of Graph Neural Networks"` | hit |
+| 4 | topology | 1/2 | 0.50 | `ti:"On the Over-smoothing Problem of Graph Neural Networks"` | partial; two expected papers |
+| 5 | gradient-regularization | 1/1 | 1.00 | `ti:"Reducing over-smoothing ... with gradient regularization"` | hit |
+| 6 | dropnode | 1/1 | 1.00 | `ti:"DropNode: A Simple Regularization Method for Graph Neural Networks"` | hit |
+| 7 | anderson-localization | 1/1 | 1.00 | `ti:"Anderson Localization Perspective on Over-smoothing"` | hit |
+| 8 | gnn-architectures | 1/4 | 0.25 | `ti:"Semi-supervised classification with graph convolutional networks"` | only GCN of four architectures targeted |
+| 9 | graph-attention | 1/1 | 1.00 | `ti:"Graph Attention Networks"` | hit |
+| 10 | deep-gnn-limits | 0/3 | 0.00 | `ti:"On the Expressive Power of Graph Neural Networks"` | generic title; returns expressiveness papers, none expected |
+| 11 | transformer-architecture | 1/1 | 1.00 | `ti:"attention is all you need"` | hit |
+| 12 | retrieval-augmented-generation | 1/1 | 1.00 | `ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"` | hit |
+| 13 | rlhf-alignment | 0/1 | 0.00 | `ti:"Deep Reinforcement Learning from Human Preferences"` | correct title of a *different* RLHF landmark; the expected InstructGPT paper was never targeted |
+| 14 | proximal-policy-optimization | 1/1 | 1.00 | `ti:"Proximal Policy Optimization Algorithms"` | hit |
+| 15 | deep-q-networks | 1/1 | 1.00 | `ti:"Playing Atari with Deep Reinforcement Learning"` | hit |
+| 16 | vision-transformers | 0/1 | 0.00 | `ti:"An Image is Worth 16x16 Pixels"` | misremembered: the real title ends `Words` |
+| 17 | diffusion-models | 1/1 | 1.00 | `ti:"Denoising Diffusion Probabilistic Models"` | hit |
+| 18 | generative-adversarial-networks | 0/1 | 0.00 | `ti:"Generative Adversarial Nets"` | misremembered: the arXiv title is `Networks` |
+
+Proximity checks run after the evaluation (single live requests, spaced 3 s apart) to
+test the misremembered-title explanation rather than assume it:
+
+| Emitted query | Result | Control query | Result |
+|---|---|---|---|
+| `ti:"An Image is Worth 16x16 Pixels"` | 0 papers | `ti:"An Image is Worth 16x16 Words"` | `2010.11929` returned (2nd of 3) |
+| `ti:"Generative Adversarial Nets"` | `1406.2661` absent; unrelated "…Nets" papers | `ti:"Generative Adversarial Networks"` | `1406.2661` first |
+| `ti:"PairNorm: Tackling Oversmoothing in GNNs"` | `1909.12223` | expected `1909.03211` is "Measuring and Relieving the Over-smoothing Problem … from the Topological View" | |
+| `ti:"On the Expressiveness of Graph Neural Networks"` | no expected paper | — | |
+
+What this shows:
+
+1. **The 4/4 does not generalize.** On the full set, generated queries score 13/18 hits
+   and mean recall 0.65 against 18/18 and 0.88 for fixed queries. The cross-domain
+   subset is four questions whose landmark titles the model happens to know exactly.
+2. **Multi-paper questions are the structural gap.** All four questions expecting 2–6
+   papers came out partial or empty (0/6, 1/2, 1/4, 0/3) because the planner emits
+   exactly one `ti:` clause. The 14 single-paper questions scored 11 hits.
+3. **A near-miss title is worse than a vague one** — it returns zero papers. Two of 18
+   questions lost their retrieval to one wrong word (`Pixels` for `Words`, `Nets` for
+   `Networks`), and the prompt's "use a plain phrase when unsure" instruction did not
+   prevent either. One question (2) emitted a wrong title too but still hit, because its
+   plain phrases were strong enough.
+4. **The RLHF miss is a landmark disagreement, not a title error.**
+   `ti:"Deep Reinforcement Learning from Human Preferences"` (Christiano et al.) is a
+   genuine RLHF landmark, but the golden set expects InstructGPT. The 4-question
+   cross-domain run emitted the InstructGPT title for the same question, so the
+   planner's landmark choice varies between identical runs.
+
+Follow-up work is TD-27 (recover the query slot when a field query returns nothing) and
+TD-28 (allow several field queries for multi-paper questions). Neither is implemented.
 
 ## 6. Caveats
 
@@ -271,8 +341,9 @@ TD-26 tracks repeating this on all 18 questions.
    mitigate this, and complete-title `ti:` field queries retrieve the originals. Since
    the 2026-12-01 planner rewrite, generated queries score 4/4 retrieval hits on the
    cross-domain subset, matching fixed queries; the earlier 1/4 result was query wording,
-   not ranking depth. A landmark title the model does not know still falls back to plain
-   phrases, which can miss.
+   not ranking depth. On all 18 questions they score 13/18 (0.65) against 18/18 (0.88),
+   because a field query covers only one paper and a misremembered title returns nothing.
+   A landmark title the model does not know falls back to plain phrases, which can miss.
 4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
    only to retrieval-only runs.
 5. **Credentials are mode-aware.** `GROQ_API_KEY` and `GROQ_MODEL` are required only

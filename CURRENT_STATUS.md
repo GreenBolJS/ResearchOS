@@ -30,6 +30,11 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
   technical phrasing and a complete-title `ti:` query for a landmark paper; the
   partial title `ti:"retrieval-augmented generation"` was the recorded miss. TD-13
   closed.
+- Full 18-question generated-query run: **13/18 retrieval hits, mean recall 0.65**,
+  exit 0. The 4/4 cross-domain result does not generalize: fixed queries on the same
+  18 questions score 18/18 (0.88). Four of the five hit-less questions expect 2–6
+  papers, and single-title field queries cannot cover them; two more were lost to
+  misremembered titles that return zero results. TD-26 closed; TD-27/TD-28 added.
 - `--per-query 8` added no recall over 4 on the cross-domain subset (both 4/4), so the
   default stays 4.
 - Section-aware passage selection now uses numbered heading hierarchies; a real-PDF
@@ -238,6 +243,7 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 | Passage sample | real PDF `2202.12508` | method/evaluation/conclusion excerpts |
 | Live field queries | `ti:"attention..."`, `au:goodfellow ti:"..."` | canonical papers first |
 | Generated-query retrieval | `... --file data/eval-cross-domain.json --generated-queries` | exit 0, 4/4 hits, mean recall 1.00 |
+| Full-set generated queries | `... --generated-queries` (18 questions) | exit 0, 13/18 hits, mean recall 0.65 |
 | Test inventory | `grep -c '^def test_' tests/*.py` | 172 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
@@ -250,19 +256,25 @@ Not run: `--summarize`, end-to-end `--ask --full-text`.
    still be skipped by the model.
 2. **Evaluation sample size**: answer coverage and support are recorded on 3 GNN and
    4 cross-domain questions; no full 18-question answer run.
-3. **Generated-query breadth**: generated queries now match fixed queries (4/4 hits,
-   recall 1.00) on the 4-question cross-domain subset, but that subset is small and every
-   question has an obvious landmark paper. Nothing yet measures generated queries on the
-   full 18-question set (TD-26).
-4. **Exact titles depend on the model**: a landmark query is only emitted when the
-   planner recognizes the paper; a misremembered title retrieves nothing, so the prompt
-   falls back to plain phrases when unsure.
-5. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
-6. **No packaging/CI**: regressions are caught only when someone runs pytest.
+3. **Generated queries still trail fixed queries**: on all 18 questions they score
+   13/18 hits and mean recall 0.65, against 18/18 and 0.88 for fixed queries. The 4/4
+   cross-domain result covers four questions whose landmark titles the model knows
+   exactly.
+4. **Multi-paper questions get one field query**: four questions expect 2–6 papers and
+   scored 0/6, 1/2, 1/4, and 0/3, because the planner emits a single `ti:` clause
+   (TD-28).
+5. **Exact titles are brittle**: a misremembered word returns zero papers, measured
+   for `ti:"An Image is Worth 16x16 Pixels"` (real title ends `Words`) and
+   `ti:"Generative Adversarial Nets"` (arXiv title is `Networks`). The prompt asks the
+   model to use a plain phrase when unsure, but it still chose a title in both cases
+   (TD-27).
+6. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
+7. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
 Live-verify `--summarize` and end-to-end `--ask --full-text` (TD-25): both are the last
-unverified live paths. Then extend the generated-query measurement to the full
-18-question golden set (TD-26), because the 4/4 result covers only four landmark
-questions. TD-12, TD-13, and TD-14 are closed.
+unverified live paths. Then improve generated queries on the measured failure modes:
+recover when a `ti:` field query returns no papers (TD-27) and allow more than one
+field query for multi-paper questions (TD-28). TD-12, TD-13, TD-14, and TD-26 are
+closed.

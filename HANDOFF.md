@@ -9,6 +9,8 @@ Close TD-13. Generated queries retrieved 1/4 expected papers on the cross-domain
 subset while fixed queries retrieved 4/4, so the bottleneck was query wording, not
 retrieval depth. The fix: make the planner demand specific technical phrasing and
 allow exact `ti:` targeting with the **complete title** of a landmark paper it knows.
+That fix is committed (`99d0d80`) and measured on the cross-domain subset (4/4) and on
+all 18 questions (13/18, mean recall 0.65).
 
 ## 2. Work completed
 
@@ -29,6 +31,13 @@ allow exact `ti:` targeting with the **complete title** of a landmark paper it k
   stopwords intact; `build_query` sends a complete title as one exact phrase (and does
   not drop `for`); the query prompt still requires a complete title and a distinctive
   term.
+- Ran generated queries over all 18 golden questions (TD-26): **13/18 retrieval hits,
+  mean recall 0.65**, exit 0, versus 18/18 and 0.88 for fixed queries. Recorded the
+  per-question table in `docs/EVALUATION.md`.
+- Diagnosed every miss with live proximity requests instead of assuming: two near-miss
+  titles return zero papers (`16x16 Pixels` vs `Words`, `Generative Adversarial Nets`
+  vs `Networks`), one question targeted a different real RLHF landmark, and all four
+  multi-paper questions got only a single `ti:` clause.
 - Updated every document whose numbers or claims the change invalidated.
 
 ## 3. Files modified in this session
@@ -89,6 +98,28 @@ previous session): 0/4 with topic-only spellings, then 3/4 once exact titles app
 with RAG still at 0/1 while the planner sent the partial title. These are successive
 samples of a prompt being edited, not a controlled A/B.
 
+### Full-set generated-query retrieval (2026-12-01, finished 17:33 local)
+
+```bash
+venv/bin/python -m researchos.evaluation --generated-queries
+```
+
+Exit 0; 18 questions, 0 failed; 54 arXiv searches, no retries. Model
+`openai/gpt-oss-120b`, `--per-query 4`, `--delay 5`.
+
+| Metric | Generated | Fixed (2026-11-30) |
+|---|---|---|
+| Retrieval hits | **13/18** | 18/18 |
+| Mean recall | **0.65** | 0.88 |
+
+Hit-less questions: over-smoothing-approaches 0/6, deep-gnn-limits 0/3,
+rlhf-alignment 0/1, vision-transformers 0/1, generative-adversarial-networks 0/1;
+topology was partial at 1/2 and gnn-architectures 1/4. Verified causes (see
+`docs/EVALUATION.md` for the full table): `ti:"An Image is Worth 16x16 Pixels"` and
+`ti:"Generative Adversarial Nets"` return zero/unrelated papers where the real titles
+(`Words`, `Networks`) find the expected paper; the RLHF question targeted Christiano et
+al. instead of InstructGPT; and the four multi-paper questions got one field query each.
+
 ## 6. Tests executed and actual results
 
 | Command | Result |
@@ -105,8 +136,9 @@ None.
 
 ## 8. Known limitations
 
-1. The 4/4 generated-query result covers four questions, each with an obvious landmark
-   paper. Generated queries on the full 18-question set are unmeasured (TD-26).
+1. Generated queries still trail fixed queries on the full set: 13/18 hits and mean
+   recall 0.65 against 18/18 and 0.88. Multi-paper questions get a single `ti:` clause
+   (TD-28) and a misremembered title returns nothing (TD-27).
 2. Exact-title targeting depends on the model knowing the title and author. A
    misremembered title retrieves nothing; the prompt tells the model to use a plain
    phrase when unsure.
@@ -120,9 +152,12 @@ None.
 
 1. **TD-25**: live-verify `--summarize` and `--ask --full-text`; record exit codes and
    output in `CURRENT_STATUS.md`, `docs/EVALUATION.md`, and this file.
-2. **TD-26**: run generated queries over all 18 questions and record date, model, hits,
-   and mean recall:
-   `venv/bin/python -m researchos.evaluation --generated-queries`.
+2. **TD-27 / TD-28**: close the two measured retrieval gaps. TD-27: when a `ti:` field
+   query returns no papers, search the quoted title as plain words instead of spending
+   the slot on nothing. TD-28: let the planner emit more than one field query when the
+   question expects several papers (0/6, 1/2, 1/4, 0/3 today). Measure with
+   `venv/bin/python -m researchos.evaluation --generated-queries` and record both the
+   full-set and cross-domain numbers.
 3. Optional: re-run `--answers` on the cross-domain subset to see whether the improved
    retrieval also raises answer coverage (it was 1/4 when retrieval was 1/4). Record it
    as a new sample; support rates are not comparable across prompt changes.
@@ -143,9 +178,11 @@ None.
 
 ## 11. Information to avoid repeating work
 
-- Do not re-run the generated-query baseline on the cross-domain subset to "confirm"
-  this result; the run and its exact numbers are recorded above and in
+- Do not re-run the generated-query baselines (cross-domain and full 18-question) to
+  "confirm" this result; both runs and their exact numbers are recorded above and in
   `docs/EVALUATION.md`.
+- The full-set misses are already diagnosed with live proximity checks; do not re-derive
+  them. Re-run only after a prompt or retrieval change, and record it as a new sample.
 - Do not add a query-length or title-length heuristic to `generate_queries`; the
   evidence supports prompt guidance, and short complete titles exist.
 - Commits `ee1c1ca` through `b7bccc8` were reviewed or authored in the previous session;

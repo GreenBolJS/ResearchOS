@@ -18,7 +18,8 @@ cross-domain subset rose from 1/4 hits to 4/4.
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-26 | Measure generated queries on all 18 golden questions | S | `data/`, `docs/EVALUATION.md` | Recorded run with date, model, hits, mean recall |
+| TD-27 | Recover when a `ti:` field query returns no papers (retry the title as plain words) | M | `agents/research_agent.py` | Full-set generated-query hits improve on a recorded run; a misremembered title costs no retrieval slot |
+| TD-28 | Allow more than one field query when a question expects several landmark papers | M | `agents/research_agent.py` | The four multi-expected questions (0/6, 1/2, 1/4, 0/3 today) improve on a recorded run |
 
 ## P3 — Engineering hygiene
 
@@ -50,6 +51,11 @@ cross-domain subset rose from 1/4 hits to 4/4.
 
 ## Closed
 
+- 2026-12-01: **TD-26** — generated-query retrieval measured on all 18 golden questions:
+  **13/18 hits, mean recall 0.65**, exit 0, versus 18/18 hits and 0.88 for fixed
+  queries. The 4/4 cross-domain result does not generalize; the misses are single-title
+  field queries on multi-paper questions and three near-miss landmark targets. Details
+  in `docs/EVALUATION.md`; follow-up is TD-27 and TD-28.
 - 2026-12-01: **TD-13** — the query-planning prompt now demands specific technical
   phrasing and a complete-title `ti:` query for a landmark paper the model knows.
   Generated-query retrieval on the 4-question cross-domain subset went from 1/4 hits

@@ -42,9 +42,10 @@ answer coverage is now measured too.
 ## Phase 2 — Retrieval quality (next)
 
 Current baseline: 18/18 questions hit at least one expected paper, mean recall
-0.88 (retrieval only, fixed queries). The cross-domain subset retrieves 4/4 with both
-fixed and generated queries as of 2026-12-01; the earlier 1/4 with generated queries
-was query wording, which the TD-13 prompt rewrite fixed.
+0.88 (retrieval only, fixed queries). Generated queries score 4/4 on the cross-domain
+subset after the TD-13 prompt rewrite but only 13/18 hits (mean recall 0.65) on the
+full set, so the remaining gap is multi-paper coverage and near-miss titles
+(TD-27, TD-28), not topic wording.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
