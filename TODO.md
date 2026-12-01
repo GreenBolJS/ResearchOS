@@ -7,19 +7,17 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-24 | Record a cross-domain `--answers` baseline (coverage + support) | M | `docs/EVALUATION.md` | At least 3 non-GNN questions; date, model, coverage, and support recorded |
+| TD-13 | Improve generated-query prompt using recorded failures | M | `agents/research_agent.py` | Measured recall improvement on a documented run |
 
 ## P1 — Correctness and trust
 
-No open P1 items.
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-25 | Live-verify `--summarize` and `--ask --full-text` | S | `docs/EVALUATION.md`, `HANDOFF.md` | Both exit 0; results recorded |
 
 ## P2 — Retrieval quality
 
-| ID | Item | Effort | Files | Acceptance |
-|---|---|---|---|---|
-| TD-12 | Re-run `--per-query 8`; change default only if clearly better | S | `docs/EVALUATION.md` | Experiment recorded with numbers |
-| TD-13 | Improve generated-query prompt using recorded failures | M | `agents/research_agent.py` | Measured recall improvement on a documented run |
-| TD-14 | Section-aware passage selection (method/results over intro) | L | `processing/passages.py` | Sample excerpts include method text; evaluated |
+No open P2 items.
 
 ## P3 — Engineering hygiene
 
@@ -51,6 +49,19 @@ No open P1 items.
 
 ## Closed
 
+- 2026-12-01: Groq empty replies are retried up to twice before raising `LLMError`;
+  this came from a live checker call that returned empty and left 5 claims unchecked.
+  Two tests added.
+- 2026-12-01: **TD-24** — cross-domain `--answers` baseline recorded on 4 non-GNN
+  questions: retrieval hits 1/4, answer coverage 1/4 (0.25), 20 claims, 12 supported
+  (0.60), 5 unchecked from one empty checker reply. Details in `docs/EVALUATION.md`.
+- 2026-12-01: **TD-12** — fixed-query retrieval on the cross-domain subset scored
+  4/4 hits and mean recall 1.00 at both `--per-query 4` and `8`; depth 8 nearly
+  doubled papers with no recall gain, so the default stays 4.
+- 2026-12-01: **TD-14** — passage selection now weights method/results sections,
+  uses numbered heading hierarchies to find descriptively titled method sections,
+  and skips the abstract. A real-PDF sample moved from related-work/conclusion to
+  method/evaluation/conclusion excerpts; tests added.
 - 2026-12-01: **TD-11** — `build_query` supports `au:`, `ti:`, and `abs:` fields with
   quoted multi-word values and hyphen variants; the query planner may emit them.
   Nine field-query tests plus a quote-preservation test; live checks returned the

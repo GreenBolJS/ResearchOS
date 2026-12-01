@@ -66,8 +66,11 @@ question
       au:/ti:/abs: fields ANDed as explicit clauses
   → dedupe by Paper.url
   → [--full-text] rank by keyword overlap of title+abstract with question;
-      top 2: download → extract_text → strip references → 3 passages × 800 chars,
-      joined with " [...] " and stored as excerpts[url]
+      top 2: download → extract_text → strip references → split at section
+      headings (numbers kept) → weight method/results sections, infer a
+      descriptively titled method section between related work and experiments
+      → rank chunks by keyword overlap + weight, skip the abstract;
+      3 passages × 800 chars, joined with " [...] " → excerpts[url]
   → format_sources(): [n] title (authors)\nAbstract: ...\nFull-text excerpts: ...
   → answer_from_sources():
         + last two turns of history (follow-ups only)

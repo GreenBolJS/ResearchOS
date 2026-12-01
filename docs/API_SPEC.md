@@ -142,6 +142,8 @@ extract_text_to_file(pdf_path: Path, text_dir: Path = TEXT_DIR) -> Path
 
 # researchos.processing.passages
 keywords(text: str) -> set[str]
+section_weight(heading: str) -> int
+split_sections(text: str) -> list[tuple[str, str]]
 best_passages(text: str, question: str, count: int, size: int) -> list[str]
 
 # researchos.processing.summarizer

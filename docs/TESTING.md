@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**157 passed in 0.11 s**, exit 0, on Python 3.14.5 (2026-12-01).
+**169 passed in 0.14 s**, exit 0, on Python 3.14.5 (2026-12-01).
 
 Useful variants:
 
@@ -29,8 +29,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 | `tests/test_research_agent.py` | 21 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, field-quote preservation |
 | `tests/test_arxiv_client.py` | 27 | Query building (including `au:`/`ti:`/`abs:` fields), XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 19 | Golden-set loading, recall, answer coverage, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
-| `tests/test_passages.py` | 8 | Keyword scoring, reference stripping, chunking, selection |
-| `tests/test_groq_client.py` | 6 | Request shape, error mapping, 429 retry |
+| `tests/test_passages.py` | 18 | Section detection/weights, numbered method inference, keyword scoring, reference stripping, chunking, selection |
+| `tests/test_groq_client.py` | 8 | Request shape, error mapping, 429 retry, empty-reply retry |
 | `tests/test_pdf_downloader.py` | 5 | URL/ID conversion, caching, atomic write, failure |
 | `tests/test_pdf_text.py` | 4 | Synthetic PDF extraction, invalid/blank PDFs |
 | `tests/test_summarizer.py` | 3 | Abstract vs full text, truncation, cache |
@@ -80,6 +80,10 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
   uncited expected papers are named per question.
 - Field-query tests lock `au:`, `ti:`, and `abs:` clause building and confirm plain
   queries keep their old query strings.
+- Passage tests lock numbered/known heading detection, verify method sections
+  outrank introductions when keyword overlap is similar, and confirm related-work
+  subsections are not boosted by the numbered hierarchy.
+- Groq tests cover empty-reply retries and the eventual `LLMError`.
 - Rejected checker quotes are retained on the result, shown with `--show-evidence`,
   and serialized in run logs.
 

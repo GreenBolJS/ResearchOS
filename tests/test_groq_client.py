@@ -88,3 +88,20 @@ def test_complete_raises_on_unexpected_response(monkeypatch):
     )
     with pytest.raises(LLMError, match="unexpected"):
         complete("s", "u", "k", "m")
+
+
+def test_complete_retries_an_empty_reply(monkeypatch, capsys):
+    replies = [FakeResponse(body=good_body("")), FakeResponse(body=good_body("ok"))]
+    monkeypatch.setattr(groq_client.requests, "post", lambda *a, **k: replies.pop(0))
+    assert complete("s", "u", "k", "m") == "ok"
+    assert "empty" in capsys.readouterr().err
+
+
+def test_complete_raises_after_repeated_empty_replies(monkeypatch):
+    monkeypatch.setattr(
+        groq_client.requests,
+        "post",
+        lambda *a, **k: FakeResponse(body=good_body("   ")),
+    )
+    with pytest.raises(LLMError, match="empty"):
+        complete("s", "u", "k", "m")

@@ -42,7 +42,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/` | No database, no migrations |
-| Tests | `pytest` | 157 tests, no network or API key needed |
+| Tests | `pytest` | 169 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
 Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`.
@@ -66,7 +66,7 @@ CLI (main.py)
  ├── ingestion/arxiv_client.py      arXiv query building, retries, XML parsing
  ├── ingestion/pdf_downloader.py    PDF fetch, filename safety, caching, delay
  ├── processing/pdf_text.py         PDF -> text (pypdf)
- ├── processing/passages.py         keyword ranking + passage selection
+ ├── processing/passages.py         section-aware keyword passage selection
  ├── processing/summarizer.py       per-paper LLM summary + cache
  ├── agents/research_agent.py       --ask pipeline and follow-up sessions
  ├── agents/citations.py            pure citation parsing/renumbering/verdicts

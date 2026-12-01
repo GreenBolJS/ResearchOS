@@ -165,16 +165,78 @@ Notes:
 - Questions 2 and 3 each cited their one expected paper, giving coverage hits 2/3.
 - With `--answers`, uncited expected papers are named per question (`not cited: ...`).
 
+### Cross-domain answer baseline (2026-12-01, 14:38 local)
+
+```bash
+python -m researchos.evaluation --file data/eval-cross-domain.json --answers
+```
+
+Configuration: 4 questions (transformer, RAG, RLHF, diffusion), generated queries,
+`--per-query 4`, `--delay 5`. Exit 0; 4 questions, 0 failed. Model
+`openai/gpt-oss-120b`; five Groq 429s were retried after 25 s each.
+
+| Metric | Value |
+|---|---|
+| Retrieval hits | 1/4 |
+| Mean recall | 0.25 |
+| Answer coverage | 1/4 (**0.25**) |
+| Coverage hits | 1/4 |
+| Claims | 20 |
+| Supported | 12 (0.60) |
+| Verdicts | 12 supported, 2 partial, 0 unverified, 1 unsupported, 5 unchecked |
+
+| Question | Retrieval | Coverage | Claims | Supported |
+|---|---|---|---|---|
+| transformer-architecture | 0/1 | 0/1 | 4 | 3 (0.75) |
+| retrieval-augmented-generation | 0/1 | 0/1 | 5 | 0 (0.00) |
+| rlhf-alignment | 0/1 | 0/1 | 6 | 6 (1.00) |
+| diffusion-models | 1/1 | 1/1 | 5 | 3 (0.60) |
+
+Notes:
+
+- The RAG question's 0.00 support rate is a **checker failure**, not answer quality:
+  Groq returned an empty reply, so all 5 claims were unchecked and stayed in the
+  denominator. Empty replies are now retried before giving up; this run predates that
+  change.
+- Retrieval is the bottleneck: three of four expected papers were never retrieved, so
+  coverage could not exceed 1/4 regardless of answer quality. High support on the RLHF
+  question (6/6) measures the answer/checker path, not retrieval.
+- The one successful retrieval and citation was diffusion, whose generated query
+  matched a fixed query exactly.
+- Fixed-query retrieval on the same 4 questions scores 4/4 hits and mean recall 1.00
+  (below). The gap is generated-query wording, not retrieval depth.
+
+### Retrieval-depth check (2026-12-01, 14:44–14:45 local)
+
+```bash
+GROQ_API_KEY= GROQ_MODEL= python -m researchos.evaluation \
+  --file data/eval-cross-domain.json --per-query 4 --delay 5
+GROQ_API_KEY= GROQ_MODEL= python -m researchos.evaluation \
+  --file data/eval-cross-domain.json --per-query 8 --delay 5
+```
+
+Fixed queries, 4 questions, exit 0 for both runs, no Groq credentials.
+
+| Depth | Papers retrieved per question | Hits | Mean recall |
+|---|---:|---:|---:|
+| 4 | 10–12 | 4/4 | 1.00 |
+| 8 | 21–24 | 4/4 | 1.00 |
+
+Decision: keep the default `--per-query 4`. Depth 8 adds no recall on this subset and
+roughly doubles the papers sent to the answer prompt. TD-12 closed.
+
 ## 6. Caveats
 
-1. **Small set.** 18 questions for retrieval; the answer baseline covers only the
-   first 3. Treat changes as directional, not statistically meaningful.
+1. **Small set.** 18 questions for retrieval; the answer baselines cover the first 3
+   GNN questions and a separate 4-question cross-domain subset. Treat changes as
+   directional, not statistically meaningful.
 2. **Query tuning.** Fixed queries are tuned to this set; recall on other topics
    will differ.
 3. **External ranking.** arXiv relevance ranking changes over time and can bury
    canonical papers whose titles are reused (Transformer, GAN). Fixed topic queries
-   mitigate this, and `au:`/`ti:` field queries now retrieve the originals; generated
-   queries only benefit when the planner emits a field hint.
+   mitigate this, and `au:`/`ti:` field queries retrieve the originals. Generated
+   queries can miss the expected paper even when a fixed query finds it: on the
+   cross-domain subset they scored 1/4 retrieval hits versus 4/4 for fixed queries.
 4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
    only to retrieval-only runs.
 5. **Credentials are mode-aware.** `GROQ_API_KEY` and `GROQ_MODEL` are required only
@@ -187,6 +249,8 @@ Notes:
    retrieve all expected papers and still have zero coverage.
 8. **Unchecked claims are unmeasured, not supported.** They stay in the support-rate
    denominator, so a partial checker reply lowers the rate rather than disappearing.
+   Empty checker replies are retried before giving up; the cross-domain baseline
+   predates that retry and includes one such failure.
 9. **Model drift.** Generated-query and answer results depend on the model in `.env`.
    Record the model name and date with any baseline.
 

@@ -31,6 +31,11 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Answer coverage in `--answers` evaluation: expected arXiv papers the answer actually
   cited, uncited expected papers named per question, and aggregate coverage plus
   coverage hits in the summary.
+- Section-aware full-text passage selection: method and results sections get a bonus,
+  numbered heading hierarchies identify descriptively titled method sections, and the
+  abstract is skipped because it is already in the source text.
+- Groq empty replies are retried up to twice before raising `LLMError`; one live
+  checker call returned empty and left all 5 claims of a question unchecked.
 - Field-aware arXiv search: `build_query` supports `au:` (author), `ti:` (title), and
   `abs:` (abstract) with quoted multi-word values and hyphen variants; the query
   planner may emit `au:`/`ti:` hints for named or well-known papers.
@@ -71,11 +76,19 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Live field queries (2026-12-01): `ti:"attention is all you need"` returned
   1706.03762 first; `au:goodfellow ti:"generative adversarial networks"` returned
   1406.2661 first.
+- Cross-domain `--answers` baseline (2026-12-01, `openai/gpt-oss-120b`, 4 questions):
+  exit 0, retrieval hits 1/4, answer coverage 1/4 (0.25), 20 claims, 12 supported
+  (0.60), 5 unchecked from one empty checker reply.
+- Cross-domain fixed-query retrieval at `--per-query 4` and `8`: both 4/4 hits and mean
+  recall 1.00; depth 8 nearly doubled papers with no recall gain, so the default stays 4.
+- Real-PDF passage sample (`2202.12508`): selected excerpts came from the method,
+  empirical evaluation, and conclusion after numbered-section inference.
 - Test suite: 141 passed.
 - Test suite after the evaluation-denominator fix: 143 passed.
 - Test suite after rejected-quote reporting: 144 passed.
 - Test suite after answer-coverage reporting: 147 passed.
 - Test suite after field-aware search: 157 passed.
+- Test suite after section-aware passages and empty-reply retries: 169 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

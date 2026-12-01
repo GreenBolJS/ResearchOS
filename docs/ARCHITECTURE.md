@@ -35,9 +35,9 @@ features import services and core; core imports nothing from the project except
 | `ingestion/arxiv_client.py` | Build field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response` |
 | `ingestion/pdf_downloader.py` | Turn abs URL into PDF URL, derive safe ID, cached download, polite delay | `paper_id`, `pdf_url`, `download_pdf` |
 | `processing/pdf_text.py` | PDF → text with error detection | `extract_text`, `extract_text_to_file` |
-| `processing/passages.py` | Keyword extraction/scoring, reference stripping, chunking, best-passage selection | `keywords`, `best_passages`, `split_passages` |
+| `processing/passages.py` | Keyword extraction/scoring, section detection and weights, reference stripping, chunking, method/results-biased selection | `keywords`, `section_weight`, `split_sections`, `best_passages` |
 | `processing/summarizer.py` | Build source text (full text or abstract), cache LLM summary | `build_source`, `summarize_paper` |
-| `llm/groq_client.py` | The only network client for the LLM; 429 retry; typed error | `complete`, `LLMError` |
+| `llm/groq_client.py` | The only network client for the LLM; 429 and empty-reply retry; typed error | `complete`, `LLMError` |
 | `agents/research_agent.py` | Planning, gathering, prompting, checking, sessions, follow-ups, run logging | `generate_queries`, `gather_papers`, `answer_from_sources`, `answer_question`, `research_session`, `research` |
 | `agents/citations.py` | Pure citation logic: parse, renumber, verify quotes, verdicts, annotate | `renumber_citations`, `apply_evidence`, `annotate_claims`, `summarize_verdicts` |
 | `storage/json_store.py` | Save/load `Paper` lists | `save_papers`, `load_papers`, `default_save_path` |
@@ -110,6 +110,7 @@ papers, excerpts, and a history of `(question, answer_without_citations)` pairs.
 | Full text unavailable during `--ask` | Warning; answer proceeds from abstracts |
 | Groq network error | `LLMError("could not reach Groq ...")` |
 | Groq 429 | Wait 25 s, retry twice, then `LLMError` |
+| Groq empty reply | Retry immediately up to twice, then `LLMError` |
 | Groq non-200 | `LLMError` with status and response prefix |
 | Citation check fails | Answer shown with a warning; run still logged |
 | Checker quote fails verification | Claim marked `UNVERIFIED` or `PARTIAL`; rejected quote shown with `--show-evidence` and logged |

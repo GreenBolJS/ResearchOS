@@ -44,15 +44,20 @@ def complete(system: str, user: str, api_key: str, model: str) -> str:
             )
             time.sleep(RATE_LIMIT_WAIT_SECONDS)
             continue
+        if response.status_code == 200:
+            try:
+                reply = response.json()["choices"][0]["message"]["content"].strip()
+            except (KeyError, IndexError, TypeError, ValueError) as error:
+                raise LLMError("unexpected response format from Groq") from error
+            if reply:
+                return reply
+            if attempt < RATE_LIMIT_RETRIES:
+                print("Groq returned an empty reply; retrying...", file=sys.stderr)
+                continue
+            raise LLMError("Groq returned an empty reply")
         break
 
-    if response.status_code != 200:
-        hint = " (rate limit: wait a bit and retry)" if response.status_code == 429 else ""
-        raise LLMError(
-            f"Groq returned HTTP {response.status_code}{hint}: {response.text[:200]}"
-        )
-
-    try:
-        return response.json()["choices"][0]["message"]["content"].strip()
-    except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise LLMError("unexpected response format from Groq") from error
+    hint = " (rate limit: wait a bit and retry)" if response.status_code == 429 else ""
+    raise LLMError(
+        f"Groq returned HTTP {response.status_code}{hint}: {response.text[:200]}"
+    )

@@ -109,7 +109,7 @@ Run `python -m researchos.main --help` for all options.
 
 1. The LLM turns your question into three short arXiv search phrases. When the question names a paper or author, it can add `ti:` or `au:` hints, which search titles and authors directly instead of only title/abstract keywords.
 2. Each phrase is searched and the papers are deduplicated.
-3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap.
+3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap, preferring method and results sections. Numbered section hierarchies are used to find descriptively titled method sections, and the abstract is not re-selected because it is already in the source text.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
 5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
 6. With `--show-evidence`, verified quotes are printed under each cited line; quotes the checker supplied but code could not find in the source are printed as `rejected`.
@@ -135,7 +135,7 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 ## Limitations
 
 - By default `--ask` reads abstracts only. `--full-text` adds three short excerpts from the top two papers, not the whole paper.
-- Full-text passages are selected by keyword overlap, so they can come from the introduction or related work rather than the method section.
+- Full-text passages are ranked by keyword overlap with a method/results section bonus. Heading detection is heuristic: numbered method sections are inferred between related work and experiments; unnumbered papers rely on recognized heading names.
 - LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
 - Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
 - Plain searches match exact phrases, so unusual wording can miss relevant papers. Use `ti:` or `au:` fields for a known title or author.

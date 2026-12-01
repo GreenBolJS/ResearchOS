@@ -29,7 +29,7 @@ semantics are decided and locked by a test.
 
 | ID | Work | Depends on | Acceptance | Status |
 |---|---|---|---|---|
-| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (157 tests today) |
+| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (169 tests today) |
 | P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
 | P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
@@ -42,14 +42,15 @@ answer coverage is now measured too.
 ## Phase 2 — Retrieval quality (next)
 
 Current baseline: 18/18 questions hit at least one expected paper, mean recall
-0.88 (retrieval only, fixed queries). Remaining misses are GNN questions at
-top-4 depth.
+0.88 (retrieval only, fixed queries). The cross-domain answer subset retrieves 4/4
+with fixed queries but only 1/4 with generated queries, so query wording is the
+current bottleneck.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
 | P2.1 | Author/title-aware arXiv search (`au:`, `ti:` variants) | Phase 1 | **Done 2026-12-01:** `build_query` supports `au:`/`ti:`/`abs:` with quoted values and hyphen variants; tests added; live checks returned the original Transformer and GAN papers first. |
-| P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | Results recorded in `EVALUATION.md`; default changed only if clearly better |
-| P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | Generated-query recall improves on a documented run |
+| P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | **Done 2026-12-01:** depth 8 added no recall over 4 on the cross-domain subset (both 4/4, mean recall 1.00) and nearly doubled papers; default stays 4. |
+| P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | Generated-query recall improves on a documented run (TD-13, next) |
 | P2.4 | Add a retrieval regression check that does not require network (fixture-based) | P2.1 | Test fails if query building regresses |
 
 **Risk:** arXiv relevance ranking is external and unstable; treat changes as
@@ -59,10 +60,10 @@ experiments with recorded numbers, not guarantees.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
-| P3.1 | Answer-coverage metric: did the answer use the expected papers? | Phase 2 | **Done 2026-12-01:** `evaluation.py` reports per-question and aggregate coverage, names uncited papers, and is unit-tested; live coverage baseline 2/8 (0.25) on 3 GNN questions. |
-| P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | **Done 2026-12-01:** two runs recorded; the coverage run had 12 claims, 8 supported (0.67), 0 unchecked, answer coverage 2/8 (0.25), model `openai/gpt-oss-120b`. Details in `docs/EVALUATION.md`. |
-| P3.3 | Improve full-text passage selection (section-aware, not only keyword overlap) | — | Excerpts come from method/results more often; measured on sample questions |
-| P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | **Mostly done:** unchecked claims are named/logged; rejected quotes shown with `--show-evidence` and logged (TD-08 closed, 2026-12-01). Parser still accepts only well-formed verdict lines. |
+| P3.1 | Answer-coverage metric: did the answer use the expected papers? | Phase 2 | **Done 2026-12-01:** `evaluation.py` reports per-question and aggregate coverage, names uncited papers, and is unit-tested; live coverage baselines 2/8 on GNN and 1/4 cross-domain. |
+| P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | **Done 2026-12-01:** four runs recorded (two GNN, one cross-domain, plus the pre-coverage run); details and model/date in `docs/EVALUATION.md`. |
+| P3.3 | Improve full-text passage selection (section-aware, not only keyword overlap) | — | **Done 2026-12-01:** method/results weights, numbered method inference, abstract skipped; real-PDF sample moved to method/evaluation/conclusion excerpts. |
+| P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | **Mostly done:** unchecked claims are named/logged; rejected quotes shown with `--show-evidence` and logged; empty replies retried (TD-08 closed, 2026-12-01). Parser still accepts only well-formed verdict lines. |
 
 **Constraint:** the checker is an LLM; improvements must be measured, not asserted.
 

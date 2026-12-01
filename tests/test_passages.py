@@ -3,7 +3,9 @@ from researchos.processing.passages import (
     clean_text,
     keyword_score,
     keywords,
+    section_weight,
     split_passages,
+    split_sections,
     strip_references,
 )
 
@@ -42,6 +44,101 @@ def test_split_passages_respects_size_and_loses_nothing():
     assert len(passages) == 3
     assert all(len(p) <= 50 for p in passages)
     assert " ".join(passages) == text
+
+
+def test_section_weight_prefers_method_and_results_over_intro():
+    assert section_weight("introduction") == -1
+    assert section_weight("related work") == -2
+    assert section_weight("the proposed model") == 2
+    assert section_weight("experiments") == 3
+    assert section_weight("discussion") == 1
+    assert section_weight("") == 0
+
+
+def test_section_weight_does_not_boost_a_table_header():
+    assert section_weight("model cora citeseer pubmed") == 0
+
+
+def test_section_weight_prefers_results_over_a_method_word():
+    assert section_weight("evaluation methodology") == 3
+    assert section_weight("related work: approaches") == -2
+
+
+def test_split_sections_recognizes_numbered_and_named_headings():
+    text = (
+        "Preamble text.\n"
+        "1 Introduction\n"
+        "Intro body.\n"
+        "2.1 The Proposed Model\n"
+        "Model body.\n"
+        "Experiments\n"
+        "Result body.\n"
+    )
+    sections = split_sections(text)
+    assert [heading for heading, _ in sections] == [
+        "",
+        "1 introduction",
+        "2.1 the proposed model",
+        "experiments",
+    ]
+    assert sections[0][1].strip() == "Preamble text."
+
+
+def test_best_passages_prefers_method_over_introduction():
+    text = (
+        "Introduction\n"
+        + "pool ring " * 10
+        + "\nMethod\n"
+        + "pool " * 10
+    )
+    one = best_passages(text, "pool ring", count=1, size=200)
+    assert len(one) == 1
+    assert "ring" not in one[0]
+    assert one[0].startswith("pool")
+
+
+def test_best_passages_does_not_promote_a_zero_match_method_section():
+    text = "Method\nfill fill\nIntroduction\npool ring\n"
+    assert best_passages(text, "pool ring", count=1, size=100) == ["pool ring"]
+
+
+def test_best_passages_infers_a_descriptively_titled_method_section():
+    text = (
+        "Introduction\n"
+        + "pool ring " * 3
+        + "\nDeep Supervision\n"
+        + "pool " * 10
+        + "\nExperiments\nbenchmark\n"
+    )
+    one = best_passages(text, "pool ring", count=1, size=200)
+    assert len(one) == 1
+    assert "ring" not in one[0]
+
+
+def test_best_passages_uses_section_numbers_to_skip_related_work_subsections():
+    text = (
+        "2 Related Work\n"
+        "2.1 Deep Supervision\n"
+        + "pool ring " * 5
+        + "\n4 Deep Supervision\n"
+        + "pool " * 10
+        + "\n5 Experiments\nbenchmark\n"
+    )
+    one = best_passages(text, "pool ring", count=1, size=200)
+    assert len(one) == 1
+    assert "ring" not in one[0]
+
+
+def test_best_passages_does_not_infer_without_a_results_section():
+    text = "Introduction\npool ring\nDeep Supervision\npool\n"
+    assert best_passages(text, "pool ring", count=1, size=100) == ["pool ring"]
+
+
+def test_best_passages_skips_the_abstract_section():
+    text = "Abstract\n" + "pool ring " * 10 + "\nMethod\n" + "pool " * 10
+    one = best_passages(text, "pool ring", count=1, size=200)
+    assert len(one) == 1
+    assert "ring" not in one[0]
 
 
 def test_best_passages_picks_matching_chunks_in_document_order():

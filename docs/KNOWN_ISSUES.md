@@ -30,6 +30,11 @@ If the checker returns prose, or fewer `n|VERDICT|QUOTES` lines than there are c
 this is a reporting fix, not a parsing guarantee. The evaluation harness now counts
 these claims in the support-rate denominator instead of dropping them. TD-09 closed.
 
+An empty Groq reply is now retried up to twice before giving up (observed once in the
+2026-12-01 cross-domain run, which left all 5 claims of one question unchecked). If
+every attempt is empty, the check is skipped, the answer is still returned, and all
+claims remain unchecked and counted as such.
+
 ### KI-05 — Answers can overreach the source's setting (medium)
 The prompt requires naming a setting when a result is domain-specific, but a
 setting-specific result was previously presented as general (Grug, heterogeneous
@@ -39,10 +44,15 @@ GNNs). Prompt-only mitigation. Verify important claims manually.
 Without `--full-text`, `--ask` sees only titles and abstracts. With it, only three
 ~800-character excerpts from the top two papers are added.
 
-### KI-07 — Passage selection is keyword-based (medium)
-`best_passages()` ranks by question-keyword overlap and can select introduction or
-related-work text instead of methods/results. It cannot distinguish method papers
-from analysis papers. Fix tracked as TD-14.
+### KI-07 — Passage selection is heuristic (low)
+`best_passages()` ranks by question-keyword overlap and adds a bonus for method and
+results sections, so excerpts drift toward the paper's own approach and findings.
+Numbered headings let it infer a descriptively titled method section between related
+work and experiments; unnumbered papers fall back to recognized heading names.
+Heading detection is still line-based and imperfect, and the ranking cannot tell a
+method paper from an analysis paper. Synthetic tests cover the section weights, and a
+live sample on `2202.12508` moved from related-work/conclusion excerpts to
+method/evaluation/conclusion. TD-14 closed 2026-12-01.
 
 ### KI-08 — Summaries truncate at 12,000 characters (low)
 `build_source()` takes the first 12,000 characters, which may omit results and

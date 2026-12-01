@@ -12,7 +12,7 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **157 passed** (`python -m pytest -q`, 0.11 s, exit 0).
+- Test suite: **169 passed** (`python -m pytest -q`, 0.14 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
@@ -20,9 +20,17 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 - Live `--answers` coverage baseline recorded on 2026-12-01 (14:26): 3 questions,
   answer coverage **2/8 (0.25)**, 12 claims, 8 supported (0.67), 0 unchecked, model
   `openai/gpt-oss-120b`. An earlier 14:18 run (13 claims, 0.46) predates coverage.
+- Cross-domain `--answers` baseline (14:38): 4 questions, retrieval hits 1/4, answer
+  coverage **1/4 (0.25)**, 20 claims, 12 supported (0.60), 5 unchecked from one empty
+  checker reply. Fixed queries on the same questions score 4/4 retrieval hits, so
+  generated-query wording is the bottleneck, not retrieval depth.
+- `--per-query 8` added no recall over 4 on the cross-domain subset (both 4/4), so the
+  default stays 4.
+- Section-aware passage selection now uses numbered heading hierarchies; a real-PDF
+  sample moved from related-work/conclusion to method/evaluation/conclusion excerpts.
 - Field-aware arXiv search (`au:`, `ti:`, `abs:`) is implemented and live-checked:
   canonical Transformer and GAN papers returned first.
-- Still unverified live: `--summarize`, real PDF download/extract, `--full-text`.
+- Still unverified live: `--summarize` and end-to-end `--ask --full-text`.
 
 ## 2. Implemented and tested
 
@@ -36,8 +44,9 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | PDF download, cache, safe filenames, atomic replace | `ingestion/pdf_downloader.py` | `tests/test_pdf_downloader.py` |
 | PDF text extraction and empty/scanned detection | `processing/pdf_text.py` | `tests/test_pdf_text.py` |
 | Keyword passage ranking and reference stripping | `processing/passages.py` | `tests/test_passages.py` |
+| Section-aware passage selection (method/results weights, numbered hierarchy) | `processing/passages.py` | tests + real-PDF sample |
 | Per-paper LLM summary with cache, 12k-char truncation | `processing/summarizer.py` | `tests/test_summarizer.py` |
-| Groq client with 429 retry and typed errors | `llm/groq_client.py` | `tests/test_groq_client.py` |
+| Groq client with 429 and empty-reply retry, typed errors | `llm/groq_client.py` | `tests/test_groq_client.py` |
 | `--ask` pipeline: plan → gather → answer → renumber → check → annotate | `agents/research_agent.py` | tests + live runs |
 | Citation renumbering, quote parsing, quote verification, verdicts | `agents/citations.py` | tests + live runs |
 | Checker coverage reporting (`unchecked_claims`, warning) | `agents/research_agent.py`, `storage/run_store.py` | test; live field confirmed |
@@ -106,6 +115,52 @@ recorded in `docs/EVALUATION.md` and are separate samples, not a trend. The firs
 question retrieved 10 papers but 0 of 6 expected papers, so its 0.80 support rate
 measures answer/checker behavior, not retrieval quality.
 
+### Cross-domain `--answers` baseline (2026-12-01, 14:38 local)
+
+```bash
+python -m researchos.evaluation --file data/eval-cross-domain.json --answers
+```
+
+Exit 0; 4 questions, 0 failed. Model `openai/gpt-oss-120b`; five Groq 429s retried.
+The subset is transformer, RAG, RLHF, and diffusion.
+
+| Metric | Value |
+|---|---|
+| Retrieval hits | 1/4 |
+| Mean recall | 0.25 |
+| Answer coverage | 1/4 (0.25) |
+| Coverage hits | 1/4 |
+| Claims | 20 |
+| Supported | 12 (0.60) |
+| Verdicts | 12 supported, 2 partial, 0 unverified, 1 unsupported, 5 unchecked |
+
+The RAG question's 0.00 support rate is a checker failure: Groq returned an empty
+reply and all 5 claims were unchecked. Empty replies are now retried; this run
+predates that change. Only diffusion retrieved its expected paper. Support on the
+RLHF question was 6/6 despite 0/1 retrieval, confirming support measures the
+answer/checker path.
+
+### Retrieval-depth check (2026-12-01, 14:44–14:45 local)
+
+Fixed queries, 4 cross-domain questions, no Groq credentials, exit 0 for both runs.
+
+| Depth | Papers per question | Hits | Mean recall |
+|---|---:|---:|---:|
+| 4 | 10–12 | 4/4 | 1.00 |
+| 8 | 21–24 | 4/4 | 1.00 |
+
+Depth 8 nearly doubles the papers with no recall gain, so the default stays 4.
+Fixed queries scoring 4/4 while generated queries scored 1/4 points at query wording
+as the next target (TD-13).
+
+### Passage-selection sample (2026-12-01)
+
+One real PDF (`2202.12508`, deep supervision for GNNs) was downloaded and extracted.
+For the question "How does deep supervision address over-smoothing in graph neural
+networks?", the three selected passages came from the method section, the empirical
+evaluation, and the conclusion. Before numbered-section inference, two of three came
+from related work. This is a single sample, not a scored evaluation.
+
 ### Field-query spot check (2026-12-01)
 
 | Query | Top result |
@@ -119,11 +174,12 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 
 | Item | State |
 |---|---|
-| `--answers` evaluation baseline | Coverage recorded 2026-12-01 on 3 GNN questions: 2/8 (0.25), 12 claims, 8 supported (0.67), 0 unchecked. No cross-domain answer baseline yet. |
-| PDF extraction quality on real papers | Mechanism tested with synthetic PDFs; real-paper quality not measured |
+| `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions (coverage 2/8, support 0.67) and 4 cross-domain questions (coverage 1/4, support 0.60). No full 18-question answer run. |
+| PDF extraction quality on real papers | One real paper extracted for a passage sample; broad quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
+| End-to-end `--full-text` | Selection logic sampled on a real PDF; no live `--ask --full-text` run recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
-| Checker coverage | Partial replies are visible; claims can still be unjudged by the model |
+| Checker coverage | Partial replies are visible; empty replies are retried, then skipped |
 | Model selection | Model recorded in new logs; no pinned model and old logs lack it |
 
 ## 5. Not implemented
@@ -140,30 +196,36 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 157 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 169 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
 | Live `--answers` coverage | `python -m researchos.evaluation --answers --limit 3` | exit 0, coverage 0.25, support 0.67, 0 unchecked |
+| Cross-domain `--answers` | `... --file data/eval-cross-domain.json --answers` | exit 0, coverage 0.25, support 0.60, 5 unchecked |
+| Retrieval depth | `... --file data/eval-cross-domain.json --per-query 4 / 8` | both 4/4 hits, recall 1.00 |
+| Passage sample | real PDF `2202.12508` | method/evaluation/conclusion excerpts |
 | Live field queries | `ti:"attention..."`, `au:goodfellow ti:"..."` | canonical papers first |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 157 functions in 13 files |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 169 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
-Not run: `--summarize`, real PDF download/extract, `--full-text` live.
+Not run: `--summarize`, end-to-end `--ask --full-text`.
 
 ## 7. Current risks
 
-1. **Unjudged claims**: now visible, but the checker can still skip claims.
-2. **Evaluation sample size**: coverage and support are measured, but only 3 GNN
-   questions have a recorded answer baseline; no cross-domain answer run yet.
-3. **Field hints are optional**: generated queries only use `au:`/`ti:` when the planner
-   emits them, so canonical papers can still be buried.
-4. **Unverified live paths**: summarizer, PDF extraction, `--full-text`.
+1. **Unjudged claims**: now visible, and empty checker replies are retried; claims can
+   still be skipped by the model.
+2. **Evaluation sample size**: answer coverage and support are recorded on 3 GNN and
+   4 cross-domain questions; no full 18-question answer run.
+3. **Generated queries miss canonical papers**: fixed queries scored 4/4 retrieval hits
+   on the cross-domain subset; generated queries scored 1/4. Field hints only help when
+   the planner emits them.
+4. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
 5. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Record a cross-domain `--answers` baseline (coverage plus support) so the metric is not
-GNN-only. Then choose between the retrieval-depth experiment (TD-12) and section-aware
-passage selection (TD-14) based on whether misses come from retrieval or from evidence
-selection. TD-11 is closed; field syntax is available but the planner must use it.
+Improve the query-planning prompt (TD-13) and measure it with a generated-query
+retrieval run on the cross-domain subset. The target is recall 4/4 at the current
+`--per-query 4`; the fixed-query run proves the papers are retrievable at that depth.
+TD-12 and TD-14 are closed. After TD-13, live-verify `--summarize` and
+`--ask --full-text` (TD-25).
