@@ -51,6 +51,7 @@ Written by `save_run()` from a `ResearchRun` record. Present only with `--log`
 | `queries` | list[string] | Generated or fixed search phrases |
 | `papers` | list[Paper] | All retrieved/loaded papers for the run |
 | `excerpts` | object | `{paper url: "passage [...] passage"}` |
+| `passage_scores` | list[object] | Per-chunk retrieval scores (see below); empty without `--full-text` |
 | `answer` | string | Raw LLM answer before renumbering |
 | `final_answer` | string | Annotated answer shown to the user |
 | `cited` | list[Paper] | Papers cited, in renumbered order |
@@ -70,6 +71,11 @@ Example (abridged):
   "queries": ["over-smoothing graph neural", "..."],
   "papers": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
   "excerpts": {"http://arxiv.org/abs/2506.22084v1": "text [...] text"},
+  "passage_scores": [
+    {"paper": "http://arxiv.org/abs/2506.22084v1", "chunk": 12, "section": "method",
+     "heading": "3 proposed method", "bm25": 1.0, "dense": 0.49,
+     "section_multiplier": 1.3, "score": 0.97, "preview": "first 120 chars..."}
+  ],
   "answer": "Intro.\n1. Claim [3].",
   "final_answer": "Intro.\n1. Claim [1].",
   "cited": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
@@ -92,6 +98,10 @@ Notes:
 - `results[*].rejected` holds quotes the checker supplied for a cited source but code
   could not find in that source. `--show-evidence` prints them; the field is additive
   and absent from older logs.
+- `passage_scores` holds one row per scored chunk from the top 5 papers (`bm25` and
+  `dense` normalized 0..1, `section_multiplier`, and the final `score`), so a retrieval
+  decision can be replayed. Each row stores a 120-character `preview`, not the chunk
+  text. The field is additive and empty for runs without `--full-text`.
 - Logs contain full abstracts and excerpts. Treat them as potentially sensitive
   research content and review before sharing.
 - Logs never contain `GROQ_API_KEY`.

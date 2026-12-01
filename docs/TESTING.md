@@ -9,7 +9,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**172 passed in 0.13 s**, exit 0, on Python 3.14.5 (2026-12-01).
+**195 passed in 0.14 s**, exit 0, on Python 3.14.5 (2026-12-01).
 
 Useful variants:
 
@@ -26,10 +26,12 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 |---|---:|---|
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 25 | Pure citation parsing, renumbering, quote verification, rejected quotes, verdicts |
-| `tests/test_research_agent.py` | 23 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, complete-title queries |
+| `tests/test_research_agent.py` | 25 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, complete-title queries, per-chunk score logging |
 | `tests/test_arxiv_client.py` | 28 | Query building (including `au:`/`ti:`/`abs:` fields and complete titles), XML parsing, retries, sort/match validation |
 | `tests/test_evaluation.py` | 19 | Golden-set loading, recall, answer coverage, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
 | `tests/test_passages.py` | 18 | Section detection/weights, numbered method inference, keyword scoring, reference stripping, chunking, selection |
+| `tests/test_chunking.py` | 9 | Section tags, size limits, overlap, reference stripping, degenerate sizes |
+| `tests/test_hybrid.py` | 12 | BM25 normalization and tiny-corpus fallback, dense blending, section multipliers, abstract skip, embedder failure, score serialization |
 | `tests/test_groq_client.py` | 8 | Request shape, error mapping, 429 retry, empty-reply retry |
 | `tests/test_pdf_downloader.py` | 5 | URL/ID conversion, caching, atomic write, failure |
 | `tests/test_pdf_text.py` | 4 | Synthetic PDF extraction, invalid/blank PDFs |
@@ -87,6 +89,11 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 - Groq tests cover empty-reply retries and the eventual `LLMError`.
 - Rejected checker quotes are retained on the result, shown with `--show-evidence`,
   and serialized in run logs.
+- Hybrid retrieval is tested with a fake embedder injected through
+  `hybrid.default_embedder`, so the suite never loads `sentence-transformers` weights
+  or touches the network: chunking (size, overlap, tags), BM25 normalization and its
+  tiny-corpus fallback, the dense blend, section multipliers, the abstract skip,
+  embedder failure, and per-chunk score serialization all have assertions.
 
 ## 5. Known coverage gaps
 

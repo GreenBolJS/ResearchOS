@@ -83,7 +83,9 @@ cleanup. Back up `data/runs/` if runs matter; do not back up `.env` into a repos
 
 ## 8. Reproducibility caveats
 
-- `requirements.txt` uses minimum versions and there is no lockfile.
+- `requirements.txt` uses minimum versions and there is no lockfile. `--full-text`
+  additionally depends on `torch` (via `sentence-transformers`) and downloads the
+  `all-MiniLM-L6-v2` weights on first use; offline runs fall back to BM25.
 - `GROQ_MODEL` is a free-text string; answers and generated queries vary by model.
 - arXiv content and relevance ranking change over time.
 - Run logs written before 2026-12-01 lack a model name and package version; current

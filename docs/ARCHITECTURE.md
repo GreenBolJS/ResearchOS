@@ -35,7 +35,9 @@ features import services and core; core imports nothing from the project except
 | `ingestion/arxiv_client.py` | Build field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response` |
 | `ingestion/pdf_downloader.py` | Turn abs URL into PDF URL, derive safe ID, cached download, polite delay | `paper_id`, `pdf_url`, `download_pdf` |
 | `processing/pdf_text.py` | PDF → text with error detection | `extract_text`, `extract_text_to_file` |
-| `processing/passages.py` | Keyword extraction/scoring, section detection and weights, reference stripping, chunking, method/results-biased selection | `keywords`, `section_weight`, `split_sections`, `best_passages` |
+| `processing/passages.py` | Keyword extraction/scoring, section detection and weights, reference stripping; also the legacy keyword-overlap selector | `keywords`, `section_weight`, `split_sections`, `best_passages` |
+| `processing/chunking.py` | Structure-aware chunking: section tags, ~1,000-char chunks with 150-char overlap | `parse_chunks`, `section_tag`, `split_chunks`, `Chunk` |
+| `processing/hybrid.py` | Stage two retrieval: BM25 + dense embedding blend, section multipliers, per-paper top-k, score rows for the run log | `hybrid_passages`, `lexical_scores`, `dense_scores`, `ScoredChunk`, `default_embedder` |
 | `processing/summarizer.py` | Build source text (full text or abstract), cache LLM summary | `build_source`, `summarize_paper` |
 | `llm/groq_client.py` | The only network client for the LLM; 429 and empty-reply retry; typed error | `complete`, `LLMError` |
 | `agents/research_agent.py` | Planning, gathering, prompting, checking, sessions, follow-ups, run logging | `generate_queries`, `gather_papers`, `answer_from_sources`, `answer_question`, `research_session`, `research` |
@@ -65,7 +67,9 @@ question
   │
   ├─ generate_queries()        1 LLM call → up to 3 phrases (fallback: question)
   ├─ gather_papers()           N arXiv calls, 3 s apart, dedupe by URL
-  ├─ load_excerpts()           optional: rank → top 2 PDFs → 3 passages each
+  ├─ load_excerpts()           optional: top 5 papers by title/abstract overlap
+  │                            → chunk by section → hybrid BM25 + dense ranking
+  │                            → 3 passages per paper (+ score rows)
   ├─ answer_from_sources()     1 LLM call → structured answer
   ├─ renumber_citations()      pure: renumber by first appearance, keep cited only
   ├─ check_claims()            1 LLM call → verdict + quote per cited source
@@ -87,7 +91,8 @@ Important invariants:
 ## 5. Sessions and follow-ups
 
 `ResearchSession` holds the initial question, generated queries, all retrieved
-papers, excerpts, and a history of `(question, answer_without_citations)` pairs.
+papers, excerpts, the per-chunk retrieval scores, and a history of
+`(question, answer_without_citations)` pairs.
 
 - `research_session()` runs the initial pipeline and returns `(AnswerTurn, session)`.
 - `answer_question()` reuses the session's papers/excerpts, sends the last two turns

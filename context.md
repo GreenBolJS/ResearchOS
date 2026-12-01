@@ -42,10 +42,12 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/` | No database, no migrations |
-| Tests | `pytest` | 172 tests, no network or API key needed |
+| Tests | `pytest` | 195 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
-Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`.
+Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`,
+`rank-bm25`, `sentence-transformers` (the last pulls `torch` and downloads
+`all-MiniLM-L6-v2` on first use; retrieval degrades to BM25 if it is unavailable).
 
 ## 4. What the user sees
 
@@ -66,7 +68,9 @@ CLI (main.py)
  ├── ingestion/arxiv_client.py      arXiv query building, retries, XML parsing
  ├── ingestion/pdf_downloader.py    PDF fetch, filename safety, caching, delay
  ├── processing/pdf_text.py         PDF -> text (pypdf)
- ├── processing/passages.py         section-aware keyword passage selection
+ ├── processing/passages.py         section detection/weights, legacy keyword selection
+ ├── processing/chunking.py         section-tagged ~1,000-char chunks with overlap
+ ├── processing/hybrid.py           BM25 + dense ranking with section multipliers
  ├── processing/summarizer.py       per-paper LLM summary + cache
  ├── agents/research_agent.py       --ask pipeline and follow-up sessions
  ├── agents/citations.py            pure citation parsing/renumbering/verdicts
@@ -89,6 +93,7 @@ Details: `docs/ARCHITECTURE.md` and `docs/DATA_FLOW.md`.
 | **Paper** | Immutable record: title, authors, abstract, arXiv abstract URL. No PDF field. |
 | **Query phrase** | 3–6 word arXiv search phrase generated for `--ask`; may be a complete-title `ti:` field query for a landmark paper. |
 | **Source** | A retrieved paper, numbered in the prompt and in the answer. |
+| **Chunk** | A section-tagged ~1,000-character piece of a paper's full text; the unit the hybrid ranker scores. |
 | **Claim line** | A line of the answer containing at least one citation marker. |
 | **Verdict** | `SUPPORTED`, `PARTIAL`, `UNVERIFIED`, or `UNSUPPORTED` for a claim. |
 | **Judgement** | The checker LLM's raw verdict + per-source quotes, before code verification. |

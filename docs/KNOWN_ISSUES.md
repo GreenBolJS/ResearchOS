@@ -41,18 +41,30 @@ setting-specific result was previously presented as general (Grug, heterogeneous
 GNNs). Prompt-only mitigation. Verify important claims manually.
 
 ### KI-06 — Abstract-only answers are shallow (medium, by design)
-Without `--full-text`, `--ask` sees only titles and abstracts. With it, only three
-~800-character excerpts from the top two papers are added.
+Without `--full-text`, `--ask` sees only titles and abstracts. With it, three
+~1,000-character excerpts from each of the top five papers are added — still excerpts,
+not whole papers, and the prompt can now grow to ~15,000 characters of excerpts.
 
 ### KI-07 — Passage selection is heuristic (low)
-`best_passages()` ranks by question-keyword overlap and adds a bonus for method and
-results sections, so excerpts drift toward the paper's own approach and findings.
-Numbered headings let it infer a descriptively titled method section between related
-work and experiments; unnumbered papers fall back to recognized heading names.
-Heading detection is still line-based and imperfect, and the ranking cannot tell a
-method paper from an analysis paper. Synthetic tests cover the section weights, and a
-live sample on `2202.12508` moved from related-work/conclusion excerpts to
-method/evaluation/conclusion. TD-14 closed 2026-12-01.
+Selection is two-stage since ADR-0006: section-tagged chunks, then a BM25 + dense blend
+with multiplicative section weights. The ranking cannot tell a method paper from an
+analysis paper, and the dense side is a small general-purpose model that knows nothing
+about a paper's conventions. Chunking still relies on line-based heading detection, so
+a bold list item can be mistaken for a heading (observed on the survey `2506.22084`,
+where several chunks were tagged `non-linear activation`). A live sample on
+`1911.08941` selected method and results chunks as intended. TD-14 closed 2026-12-01;
+hybrid retrieval is ADR-0006.
+
+### KI-26 — Dense retrieval needs a model download (low, by design)
+`--full-text` loads `sentence-transformers/all-MiniLM-L6-v2` on first use (~90 MB) and
+imports `torch`. Without network access or those dependencies, `dense_scores()` warns
+on stderr and returns zeros, so retrieval falls back to BM25 + section weights instead
+of failing. A first run is therefore slower and needs disk for the model cache.
+
+### KI-27 — Run logs now include per-chunk scores (low)
+With `--full-text`, `passage_scores` adds one row per scored chunk — roughly 100–300
+rows, each with a 120-character preview. Logs are noticeably larger than before; the
+chunk text itself is not stored.
 
 ### KI-08 — Summaries truncate at 12,000 characters (low)
 `build_source()` takes the first 12,000 characters, which may omit results and

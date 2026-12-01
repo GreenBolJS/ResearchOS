@@ -66,12 +66,17 @@ question
       stopwords dropped; oversmoothing/over-squashing normalized;
       au:/ti:/abs: fields ANDed as explicit clauses
   → dedupe by Paper.url
-  → [--full-text] rank by keyword overlap of title+abstract with question;
-      top 2: download → extract_text → strip references → split at section
-      headings (numbers kept) → weight method/results sections, infer a
-      descriptively titled method section between related work and experiments
-      → rank chunks by keyword overlap + weight, skip the abstract;
-      3 passages × 800 chars, joined with " [...] " → excerpts[url]
+  → [--full-text] rank papers by keyword overlap of title+abstract with question;
+      top 5: download → extract_text → strip references → split at section
+      headings (numbers kept) → tag each chunk abstract/method/experiments/
+      conclusion/other → cut into 1,000-char chunks with 150-char overlap
+      → score EVERY chunk of all 5 papers together:
+          0.5·BM25_norm + 0.5·dense cosine, × section multiplier
+          (method 1.30, experiments 1.25, conclusion 1.05, other 1.00)
+      → abstract chunks skipped (already in the prompt); 3 best per paper,
+        joined with " [...] " → excerpts[url]; every scored chunk becomes a
+        passage_scores row {paper, chunk, section, bm25, dense,
+        section_multiplier, score, preview}
   → format_sources(): [n] title (authors)\nAbstract: ...\nFull-text excerpts: ...
   → answer_from_sources():
         + last two turns of history (follow-ups only)
@@ -152,7 +157,8 @@ Because IDs include the version (`2506.22084v1`), a new version is a new cache e
 
 ## 9. Data volume in prompts
 
-- Each source: title, up to 3 authors, abstract, optional ~2,400 characters of excerpts.
+- Each source: title, up to 3 authors, abstract, optional up to ~3,000 characters of
+  excerpts (3 × 1,000 from up to 5 papers).
 - Up to 3 queries × 4 results = at most 12 unique papers by default.
 - Answer prompt asks for 120–220 words, 3–6 items, ≤2 citations per item.
 - Summaries read at most 12,000 characters of paper text.

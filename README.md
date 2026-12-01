@@ -12,7 +12,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Summarize papers with an LLM (Groq)
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
 - Ask follow-up questions in the same session with `--follow-up`, reusing the loaded sources
-- Read keyword-selected passages from the top two papers with `--full-text`
+- Read hybrid-ranked passages from the top five papers with `--full-text`
 - Save a JSON record of each `--ask` run with `--log`
 - Measure retrieval and citation quality on a small golden question set
 
@@ -33,6 +33,9 @@ Requires Python 3.10 or newer and a free Groq API key (console.groq.com) for the
 3. Install dependencies:
 
        pip install -r requirements.txt
+
+   `--full-text` uses `sentence-transformers`, so this install pulls in `torch`
+   (hundreds of MB) and the first `--full-text` run downloads a ~90 MB model.
 
 4. Create your local settings file and fill in your values:
 
@@ -109,7 +112,7 @@ Run `python -m researchos.main --help` for all options.
 
 1. The LLM turns your question into three short arXiv search phrases: one broad topic, one naming a specific task or mechanism, and, for a landmark paper it recognizes, a `ti:` query with the complete title. A partial title matches too many newer papers, so the full title is required. `ti:` searches titles and `au:` searches authors directly instead of only title/abstract keywords.
 2. Each phrase is searched and the papers are deduplicated.
-3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap, preferring method and results sections. Numbered section hierarchies are used to find descriptively titled method sections, and the abstract is not re-selected because it is already in the source text.
+3. With `--full-text`, the five papers whose titles and abstracts best match the question are downloaded and their text extracted. Each paper is split at section headings into ~1,000-character chunks with 150-character overlap, tagged abstract/method/experiments/conclusion. Every chunk of all five papers is then scored with a blend of BM25 and dense sentence embeddings (`all-MiniLM-L6-v2`), multiplied by a section weight that favors method and experiments. The three best chunks per paper are used, and the abstract is not re-selected because it is already in the source text. Every chunk's BM25, dense, and final score is written to the run log.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
 5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
 6. With `--show-evidence`, verified quotes are printed under each cited line; quotes the checker supplied but code could not find in the source are printed as `rejected`.
@@ -134,8 +137,9 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 
 ## Limitations
 
-- By default `--ask` reads abstracts only. `--full-text` adds three short excerpts from the top two papers, not the whole paper.
-- Full-text passages are ranked by keyword overlap with a method/results section bonus. Heading detection is heuristic: numbered method sections are inferred between related work and experiments; unnumbered papers rely on recognized heading names.
+- By default `--ask` reads abstracts only. `--full-text` adds three ~1,000-character excerpts from each of the top five papers, not the whole paper.
+- Full-text passages are ranked by BM25 plus dense embeddings with a section multiplier. Heading detection is still heuristic, so bold list items in some PDFs are read as headings, and a section may be tagged `other`.
+- The dense side needs a local model. If `sentence-transformers` or its weights are unavailable, `--full-text` warns and ranks with BM25 plus section weights only.
 - LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
 - Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
 - Plain searches match exact phrases, so unusual wording can miss relevant papers. Use `ti:` or `au:` fields for a known title or author.

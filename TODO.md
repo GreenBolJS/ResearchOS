@@ -20,6 +20,7 @@ cross-domain subset rose from 1/4 hits to 4/4.
 |---|---|---|---|---|
 | TD-27 | Recover when a `ti:` field query returns no papers (retry the title as plain words) | M | `agents/research_agent.py` | Full-set generated-query hits improve on a recorded run; a misremembered title costs no retrieval slot |
 | TD-28 | Allow more than one field query when a question expects several landmark papers | M | `agents/research_agent.py` | The four multi-expected questions (0/6, 1/2, 1/4, 0/3 today) improve on a recorded run |
+| TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
 
 ## P3 — Engineering hygiene
 
@@ -30,6 +31,7 @@ cross-domain subset rose from 1/4 hits to 4/4.
 | TD-17 | Add CI running `pytest` | S | `.github/workflows/` | Green on PR |
 | TD-18 | Add lint/format tooling if desired | S | config files | One documented command, green |
 | TD-19 | Type hints/checking for core modules | L | package | `mypy` (or equivalent) clean, if adopted |
+| TD-30 | Remove the legacy `best_passages()` keyword selector once nothing imports it | S | `processing/passages.py`, `tests/test_passages.py`, `docs/API_SPEC.md` | No call sites; its tests removed or repointed |
 
 ## Documentation debt
 
@@ -51,6 +53,10 @@ cross-domain subset rose from 1/4 hits to 4/4.
 
 ## Closed
 
+- 2026-12-01: Hybrid passage retrieval (ADR-0006) replaced keyword-overlap selection
+  with section-tagged chunking plus BM25 + dense scoring over the top 5 papers, and
+  `--log` records per-chunk scores. 23 tests added (195 total); live-sampled on two
+  real extracted texts.
 - 2026-12-01: **TD-26** — generated-query retrieval measured on all 18 golden questions:
   **13/18 hits, mean recall 0.65**, exit 0, versus 18/18 hits and 0.88 for fixed
   queries. The 4/4 cross-domain result does not generalize; the misses are single-title

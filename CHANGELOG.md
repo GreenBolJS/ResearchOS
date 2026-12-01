@@ -9,6 +9,19 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ## Unreleased
 
 ### Added
+- Structure-aware chunking (`processing/chunking.py`): extracted text is split at
+  recognized section headings, tagged `abstract`/`method`/`experiments`/`conclusion`/
+  `other`, and cut into ~1,000-character chunks with a 150-character word-aligned
+  overlap. References are stripped first; abstract chunks are excluded from selection.
+- Hybrid passage retrieval (`processing/hybrid.py`, ADR-0006): every chunk of the top
+  **5** retrieved papers is scored together with `0.5·BM25_norm + 0.5·dense cosine`,
+  multiplied by a section weight (method 1.30, experiments 1.25, conclusion 1.05). BM25
+  comes from `rank-bm25`; dense vectors from `sentence-transformers`
+  `all-MiniLM-L6-v2`. If the model is unavailable the pipeline warns and falls back to
+  BM25 + section weights.
+- `--log` writes `passage_scores`: one row per scored chunk with `bm25`, `dense`,
+  `section_multiplier`, final `score`, section, heading, and a 120-character preview.
+- Dependencies `rank-bm25>=0.2` and `sentence-transformers>=3.0`.
 - Follow-up sessions (step 19): `--ask ... --follow-up` keeps the initial papers and
   excerpts loaded, answers further questions from the same sources, carries the last
   two turns as context, prints sources per turn, and logs each turn when `--log` is
@@ -47,6 +60,13 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- `--full-text` now reads up to 5 papers instead of 2 and selects passages with the
+  hybrid ranker instead of raw keyword overlap; `load_excerpts()` returns
+  `(excerpts, score rows)` and `ResearchSession`/`ResearchRun` carry `passage_scores`.
+  `best_passages()` remains for backward compatibility but is no longer used by the
+  `--ask` pipeline.
+- BM25 saturates to zero on one- or two-chunk corpora, so `lexical_scores()` falls back
+  to normalized keyword overlap there instead of returning an all-zero ranking.
 - The query-planning prompt now demands specific technical phrasing (3–6 words, one
   broad phrase, one naming a task/mechanism, no question words or generic filler) and,
   for a landmark paper the model knows, a `ti:` query with the **complete title** plus a
@@ -108,6 +128,12 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Test suite after field-aware search: 157 passed.
 - Test suite after section-aware passages and empty-reply retries: 169 passed.
 - Test suite after the query-planner rewrite for TD-13: 172 passed.
+- Test suite after hybrid passage retrieval (ADR-0006): 195 passed.
+- Live hybrid selection sample (2026-12-01, real `all-MiniLM-L6-v2` weights) on two
+  extracted texts: 80 chunks scored, `1911.08941` produced 51 section-tagged chunks
+  (abstract 1, method 9, experiments 5, conclusion 1, other 35) and selected its method
+  and results chunks; top score `0.9285` (`bm25=1.000`, `dense=0.486`, ×`1.25`).
+  The survey `2506.22084` exposed bold list items being read as headings (KI-07).
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

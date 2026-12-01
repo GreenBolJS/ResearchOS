@@ -1,10 +1,13 @@
 import json
 
+import pytest
+
 from researchos import __version__
 from researchos.agents import research_agent
 from researchos.agents.research_agent import generate_queries, research
 from researchos.llm.groq_client import LLMError
 from researchos.models import Paper
+from researchos.processing import hybrid
 
 PAPER_A = Paper("Paper A", ["Ann"], "Residual connections preserve feature diversity in deep graph networks.", "http://arxiv.org/abs/1v1")
 PAPER_B = Paper("Paper B", ["Bob"], "Abstract B.", "http://arxiv.org/abs/2v1")
@@ -12,6 +15,31 @@ PAPER_C = Paper("Paper C", ["Cy"], "Gradient regularization reduces smoothing wh
 
 QUOTE_C = "gradient regularization reduces smoothing while improving stability"
 QUOTE_A = "residual connections preserve feature diversity in deep graph networks"
+
+
+class KeywordEmbedder:
+    """Deterministic stand-in for sentence-transformers: counts known words."""
+
+    def __init__(self, vocabulary):
+        self.vocabulary = tuple(vocabulary)
+
+    def encode(self, texts):
+        return [
+            [float(text.lower().count(word)) for word in self.vocabulary]
+            for text in texts
+        ]
+
+
+@pytest.fixture(autouse=True)
+def offline_embedder(monkeypatch):
+    """Never load a real model in the suite; rank on a tiny vocabulary."""
+    monkeypatch.setattr(
+        hybrid,
+        "default_embedder",
+        lambda: KeywordEmbedder(
+            ["graph", "residual", "smoothing", "oversmoothing", "deep", "pathway"]
+        ),
+    )
 
 
 def install_fakes(monkeypatch, answer, check_reply="", check_error=None):
@@ -227,6 +255,47 @@ def test_research_full_text_failure_falls_back_to_abstracts(monkeypatch, capsys)
     assert result == "Claim [1]."
     assert cited == [PAPER_A]
     assert "full text unavailable" in capsys.readouterr().err
+
+
+def test_full_text_reads_the_top_five_papers(monkeypatch):
+    papers = [
+        Paper(
+            f"Paper {number}",
+            ["Ann"],
+            f"graph smoothing abstract {number}",
+            f"http://arxiv.org/abs/10{number}v1",
+        )
+        for number in range(6)
+    ]
+    downloaded = []
+    monkeypatch.setattr(
+        research_agent, "download_pdf", lambda paper: downloaded.append(paper) or "fake.pdf"
+    )
+    monkeypatch.setattr(research_agent, "extract_text", lambda path: FULL_TEXT)
+
+    excerpts, scores = research_agent.load_excerpts(papers, "graph smoothing")
+
+    assert len(downloaded) == research_agent.FULL_TEXT_PAPERS == 5
+    assert excerpts and scores
+
+
+def test_full_text_logs_per_chunk_bm25_dense_and_hybrid_scores(monkeypatch, tmp_path):
+    install_fakes(monkeypatch, "Claim [1].", check_reply=f'1|SUPPORTED|[1] "{QUOTE_A}"')
+    monkeypatch.setattr(research_agent, "download_pdf", lambda paper: "fake.pdf")
+    monkeypatch.setattr(research_agent, "extract_text", lambda path: FULL_TEXT)
+    log_path = tmp_path / "run.json"
+
+    research(
+        "residual connections deep graph networks",
+        "k", "m", delay=0, full_text=True, log_path=log_path,
+    )
+
+    rows = json.loads(log_path.read_text())["passage_scores"]
+    assert rows
+    assert {"paper", "chunk", "section", "bm25", "dense", "score"} <= set(rows[0])
+    assert all(0.0 <= row["bm25"] <= 1.0 for row in rows)
+    assert all(0.0 <= row["dense"] <= 1.0 for row in rows)
+    assert any(row["section"] == "other" for row in rows)
 
 
 def test_research_writes_run_log(monkeypatch, tmp_path):

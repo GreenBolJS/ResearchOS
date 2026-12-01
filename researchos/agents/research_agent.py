@@ -21,14 +21,16 @@ from researchos.ingestion.arxiv_client import search_arxiv
 from researchos.ingestion.pdf_downloader import download_pdf
 from researchos.llm.groq_client import LLMError, complete
 from researchos.models import Paper
-from researchos.processing.passages import best_passages, keyword_score, keywords
+from researchos.processing.hybrid import Embedder, hybrid_passages
+from researchos.processing.passages import keyword_score, keywords
 from researchos.processing.pdf_text import extract_text
 from researchos.storage.run_store import ResearchRun, save_run
 
 MAX_QUERIES = 3
-FULL_TEXT_PAPERS = 2
+FULL_TEXT_PAPERS = 5
 PASSAGES_PER_PAPER = 3
-PASSAGE_CHARS = 800
+PASSAGE_CHARS = 1000
+PASSAGE_OVERLAP = 150
 MAX_HISTORY_TURNS = 2
 
 QUERY_SYSTEM_PROMPT = (
@@ -132,6 +134,7 @@ class ResearchSession:
     papers: list[Paper] = field(default_factory=list)
     excerpts: dict[str, str] = field(default_factory=dict)
     history: list[tuple[str, str]] = field(default_factory=list)
+    passage_scores: list[dict] = field(default_factory=list)
 
 
 def generate_queries(question: str, api_key: str, model: str) -> list[str]:
@@ -185,10 +188,16 @@ def plain_text(text: str) -> str:
     return re.sub(r"\*(\S(?:[^*]*\S)?)\*", r"\1", text)
 
 
-def load_excerpts(papers: list[Paper], question: str) -> dict[str, str]:
-    """Read the full text of the most relevant papers; return url -> excerpts.
+def load_excerpts(
+    papers: list[Paper], question: str, embedder: Embedder | None = None
+) -> tuple[dict[str, str], list[dict]]:
+    """Read the most relevant papers' full text; return excerpts and score rows.
 
-    Papers whose PDF can't be fetched or read are skipped with a warning.
+    The best `FULL_TEXT_PAPERS` papers by title/abstract overlap are downloaded,
+    then every section-tagged chunk of all of them is ranked together with BM25
+    and dense embeddings, so a method or experiments chunk can outrank a chunk
+    from a paper that merely mentions the topic. Papers whose PDF can't be
+    fetched or read are skipped with a warning.
     """
     words = keywords(question)
     ranked = sorted(
@@ -196,18 +205,32 @@ def load_excerpts(papers: list[Paper], question: str) -> dict[str, str]:
         key=lambda p: keyword_score(f"{p.title} {p.abstract}", words),
         reverse=True,
     )
-    excerpts: dict[str, str] = {}
+    texts: dict[str, str] = {}
     for paper in ranked[:FULL_TEXT_PAPERS]:
         print(f"Reading full text: {paper.title[:70]}", file=sys.stderr)
         try:
-            text = extract_text(download_pdf(paper))
+            texts[paper.url] = extract_text(download_pdf(paper))
         except (requests.RequestException, ValueError, OSError) as error:
             print(f"Warning: full text unavailable ({error})", file=sys.stderr)
             continue
-        passages = best_passages(text, question, PASSAGES_PER_PAPER, PASSAGE_CHARS)
-        if passages:
-            excerpts[paper.url] = " [...] ".join(passages)
-    return excerpts
+    chosen, scored = hybrid_passages(
+        texts,
+        question,
+        PASSAGES_PER_PAPER,
+        PASSAGE_CHARS,
+        PASSAGE_OVERLAP,
+        embedder,
+    )
+    excerpts = {
+        url: " [...] ".join(chunk.text for chunk in chunks)
+        for url, chunks in chosen.items()
+    }
+    print(
+        f"Selected {sum(len(chunks) for chunks in chosen.values())} passages "
+        f"from {len(texts)} papers with hybrid BM25 + dense ranking",
+        file=sys.stderr,
+    )
+    return excerpts, [row.to_dict() for row in scored]
 
 
 def check_claims(
@@ -254,12 +277,18 @@ def start_session(
     results_per_query: int = 4,
     delay: float = 3.0,
     full_text: bool = False,
+    embedder: Embedder | None = None,
 ) -> ResearchSession:
     """Plan and search once; keep the papers and excerpts for follow-ups."""
     queries = generate_queries(question, api_key, model)
     papers = gather_papers(queries, results_per_query, delay)
-    excerpts = load_excerpts(papers, question) if full_text else {}
-    return ResearchSession(question, queries, papers, excerpts)
+    excerpts: dict[str, str] = {}
+    scores: list[dict] = []
+    if full_text:
+        excerpts, scores = load_excerpts(papers, question, embedder)
+    return ResearchSession(
+        question, queries, papers, excerpts, passage_scores=scores
+    )
 
 
 def _history_text(history: list[tuple[str, str]]) -> str:
@@ -363,6 +392,7 @@ def research_session(
         run.queries = session.queries
         run.papers = session.papers
         run.excerpts = session.excerpts
+        run.passage_scores = session.passage_scores
 
         turn = answer_question(session, question, api_key, model, show_evidence)
         run.answer = turn.answer

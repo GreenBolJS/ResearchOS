@@ -1,8 +1,8 @@
 # ResearchOS — Current Status
 
 Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: latest
-commit on `main`. Working tree: TD-13 query-planner change plus its tests and doc
-updates are uncommitted (see `HANDOFF.md`).
+commit on `main`. Working tree: the ADR-0006 hybrid passage-retrieval change plus its
+tests and doc updates are uncommitted (see `HANDOFF.md`).
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -13,7 +13,7 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **172 passed** (`python -m pytest -q`, 0.13 s, exit 0).
+- Test suite: **195 passed** (`python -m pytest -q`, 0.14 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
@@ -39,6 +39,12 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
   default stays 4.
 - Section-aware passage selection now uses numbered heading hierarchies; a real-PDF
   sample moved from related-work/conclusion to method/evaluation/conclusion excerpts.
+- `--full-text` is now a two-stage hybrid pipeline (ADR-0006): section-tagged
+  ~1,000-character chunks with 150-character overlap, then BM25 + dense
+  `all-MiniLM-L6-v2` scoring with multiplicative section weights over the top **5**
+  papers. Every chunk's `bm25`, `dense`, and final `score` are written to the run log
+  under `passage_scores`. Verified live on two extracted texts (80 chunks scored);
+  no live `--ask --full-text` run with downloads and an LLM recorded.
 - Field-aware arXiv search (`au:`, `ti:`, `abs:`) is implemented and live-checked:
   canonical Transformer and GAN papers returned first.
 - Still unverified live: `--summarize` and end-to-end `--ask --full-text`.
@@ -54,14 +60,17 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | arXiv timeout/429/5xx retries with backoff | `ingestion/arxiv_client.py` | `tests/test_arxiv_client.py` |
 | PDF download, cache, safe filenames, atomic replace | `ingestion/pdf_downloader.py` | `tests/test_pdf_downloader.py` |
 | PDF text extraction and empty/scanned detection | `processing/pdf_text.py` | `tests/test_pdf_text.py` |
-| Keyword passage ranking and reference stripping | `processing/passages.py` | `tests/test_passages.py` |
+| Keyword passage ranking and reference stripping (legacy selector) | `processing/passages.py` | `tests/test_passages.py` |
 | Section-aware passage selection (method/results weights, numbered hierarchy) | `processing/passages.py` | tests + real-PDF sample |
+| Structure-aware chunking: section tags, 1,000-char chunks, 150-char overlap | `processing/chunking.py` | `tests/test_chunking.py` |
+| Hybrid ranking: BM25 + dense embeddings, section multipliers, per-chunk scores | `processing/hybrid.py` | `tests/test_hybrid.py` + live sample |
 | Per-paper LLM summary with cache, 12k-char truncation | `processing/summarizer.py` | `tests/test_summarizer.py` |
 | Groq client with 429 and empty-reply retry, typed errors | `llm/groq_client.py` | `tests/test_groq_client.py` |
 | `--ask` pipeline: plan → gather → answer → renumber → check → annotate | `agents/research_agent.py` | tests + live runs |
 | Citation renumbering, quote parsing, quote verification, verdicts | `agents/citations.py` | tests + live runs |
 | Checker coverage reporting (`unchecked_claims`, warning) | `agents/research_agent.py`, `storage/run_store.py` | test; live field confirmed |
-| Full-text excerpts for top 2 papers | `agents/research_agent.py`, `processing/passages.py` | `tests/test_research_agent.py` |
+| Full-text excerpts for top 5 papers via hybrid ranking | `agents/research_agent.py`, `processing/chunking.py`, `processing/hybrid.py` | `tests/test_research_agent.py` + live sample |
+| Per-chunk `bm25`/`dense`/`score` rows in run logs | `storage/run_store.py` | `tests/test_research_agent.py` |
 | Run logging with model/version provenance | `storage/run_store.py` | tests + live run |
 | Save/load search results as JSON | `storage/json_store.py` | `tests/test_json_store.py` |
 | CLI flags, output, exit codes | `main.py` | `tests/test_main.py` |
@@ -191,13 +200,23 @@ Depth 8 nearly doubles the papers with no recall gain, so the default stays 4.
 Fixed queries scoring 4/4 while generated queries scored 1/4 points at query wording
 as the next target (TD-13).
 
-### Passage-selection sample (2026-12-01)
+### Passage-selection samples (2026-12-01)
 
-One real PDF (`2202.12508`, deep supervision for GNNs) was downloaded and extracted.
-For the question "How does deep supervision address over-smoothing in graph neural
-networks?", the three selected passages came from the method section, the empirical
-evaluation, and the conclusion. Before numbered-section inference, two of three came
-from related work. This is a single sample, not a scored evaluation.
+**Keyword-overlap selector (pre-ADR-0006).** One real PDF (`2202.12508`, deep
+supervision for GNNs) was downloaded and extracted. For the question "How does deep
+supervision address over-smoothing in graph neural networks?", the three selected
+passages came from the method section, the empirical evaluation, and the conclusion.
+Before numbered-section inference, two of three came from related work.
+
+**Hybrid BM25 + dense (ADR-0006).** Two extracted texts already on disk
+(`1911.08941`, `2506.22084`), same question, real `all-MiniLM-L6-v2` weights. 80 chunks
+scored; `1911.08941` produced 51 chunks tagged abstract 1 / method 9 / experiments 5 /
+conclusion 1 / other 35, and its three selections were one introduction chunk plus the
+method and results chunks. Top score `0.9285` (`bm25=1.000`, `dense=0.486`,
+multiplier `1.25`). The survey `2506.22084` exposed a heading-heuristic limit: bold
+list items such as `non-linear activation` were read as headings, so its chunks were
+tagged `other` (KI-07). Neither sample is a scored evaluation, and neither ran the
+full `--ask --full-text` path with PDF downloads and an LLM.
 
 ### Field-query spot check (2026-12-01)
 
@@ -215,7 +234,7 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 | `--answers` evaluation baseline | Recorded 2026-12-01 on 3 GNN questions (coverage 2/8, support 0.67) and 4 cross-domain questions (coverage 1/4, support 0.60). No full 18-question answer run. |
 | PDF extraction quality on real papers | One real paper extracted for a passage sample; broad quality not measured |
 | Summaries on live papers | Unit-tested with fakes; no live `--summarize` run recorded |
-| End-to-end `--full-text` | Selection logic sampled on a real PDF; no live `--ask --full-text` run recorded |
+| End-to-end `--full-text` | Hybrid selection sampled live on two extracted texts; no live `--ask --full-text` run with downloads and an LLM recorded |
 | Citation checker accuracy | Works but errs both ways; no quantitative calibration |
 | Checker coverage | Partial replies are visible; empty replies are retried, then skipped |
 | Model selection | Model recorded in new logs; no pinned model and old logs lack it |
@@ -234,17 +253,18 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 172 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 195 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
 | Live `--answers` coverage | `python -m researchos.evaluation --answers --limit 3` | exit 0, coverage 0.25, support 0.67, 0 unchecked |
 | Cross-domain `--answers` | `... --file data/eval-cross-domain.json --answers` | exit 0, coverage 0.25, support 0.60, 5 unchecked |
 | Retrieval depth | `... --file data/eval-cross-domain.json --per-query 4 / 8` | both 4/4 hits, recall 1.00 |
 | Passage sample | real PDF `2202.12508` | method/evaluation/conclusion excerpts |
+| Hybrid selection sample | two extracted texts, real MiniLM weights | 80 chunks scored; method/results chosen; scores logged |
 | Live field queries | `ti:"attention..."`, `au:goodfellow ti:"..."` | canonical papers first |
 | Generated-query retrieval | `... --file data/eval-cross-domain.json --generated-queries` | exit 0, 4/4 hits, mean recall 1.00 |
 | Full-set generated queries | `... --generated-queries` (18 questions) | exit 0, 13/18 hits, mean recall 0.65 |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 172 functions in 13 files |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 195 functions in 15 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
@@ -270,11 +290,15 @@ Not run: `--summarize`, end-to-end `--ask --full-text`.
    (TD-27).
 6. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
 7. **No packaging/CI**: regressions are caught only when someone runs pytest.
+8. **Hybrid retrieval cost**: the top 5 papers can add ~15,000 characters of excerpts
+   to the answer prompt (vs ~4,800 before), and `--full-text` now imports `torch` and
+   downloads a ~90 MB model on first use. Without it, ranking degrades to BM25 + section
+   weights (KI-26).
 
 ## 8. Recommended next milestone
 
-Live-verify `--summarize` and end-to-end `--ask --full-text` (TD-25): both are the last
-unverified live paths. Then improve generated queries on the measured failure modes:
-recover when a `ti:` field query returns no papers (TD-27) and allow more than one
-field query for multi-paper questions (TD-28). TD-12, TD-13, TD-14, and TD-26 are
-closed.
+Live-verify `--ask --full-text` end to end under the new pipeline and `--summarize`
+(TD-25): the selection stage is sampled, but the full path with PDF downloads and an
+LLM is not. Then improve generated queries on the measured failure modes: recover when
+a `ti:` field query returns no papers (TD-27) and allow more than one field query for
+multi-paper questions (TD-28). TD-12, TD-13, TD-14, and TD-26 are closed.

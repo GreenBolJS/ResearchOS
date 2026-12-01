@@ -23,6 +23,7 @@ class ResearchRun:
     queries: list[str] = field(default_factory=list)
     papers: list[Paper] = field(default_factory=list)
     excerpts: dict[str, str] = field(default_factory=dict)
+    passage_scores: list[dict] = field(default_factory=list)
     answer: str = ""
     final_answer: str = ""
     cited: list[Paper] = field(default_factory=list)
@@ -41,6 +42,7 @@ class ResearchRun:
             "queries": self.queries,
             "papers": [asdict(paper) for paper in self.papers],
             "excerpts": self.excerpts,
+            "passage_scores": self.passage_scores,
             "answer": self.answer,
             "final_answer": self.final_answer,
             "cited": [asdict(paper) for paper in self.cited],

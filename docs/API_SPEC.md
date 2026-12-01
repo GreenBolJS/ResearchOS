@@ -34,7 +34,7 @@ With neither a query nor `--load`/`--ask`, argparse exits with code 2.
 | `--summarize` | — | off | Summarize each paper; needs Groq settings |
 | `--ask` | QUESTION | — | Run the research agent |
 | `--show-evidence` | — | off | With `--ask`: print verified and rejected checker quotes under cited lines |
-| `--full-text` | — | off | With `--ask`: use excerpts from the top 2 papers |
+| `--full-text` | — | off | With `--ask`: hybrid-ranked excerpts from the top 5 papers |
 | `--log` | — | off | With `--ask`: write a run log to `data/runs/` |
 | `--follow-up` | — | off | With `--ask`: interactive follow-up loop |
 
@@ -144,7 +144,22 @@ extract_text_to_file(pdf_path: Path, text_dir: Path = TEXT_DIR) -> Path
 keywords(text: str) -> set[str]
 section_weight(heading: str) -> int
 split_sections(text: str) -> list[tuple[str, str]]
-best_passages(text: str, question: str, count: int, size: int) -> list[str]
+best_passages(text: str, question: str, count: int, size: int) -> list[str]  # legacy
+
+# researchos.processing.chunking
+section_tag(heading: str) -> str
+split_chunks(text: str, size: int = 1000, overlap: int = 150) -> list[str]
+parse_chunks(text: str, size: int = 1000, overlap: int = 150) -> list[Chunk]
+
+# researchos.processing.hybrid
+tokenize(text: str) -> list[str]
+lexical_scores(corpus, query) -> list[float]          # BM25, normalized 0..1
+dense_scores(chunks, question, embedder) -> list[float]
+hybrid_passages(texts: dict[str, str], question: str, count: int,
+                size: int = 1000, overlap: int = 150,
+                embedder: Embedder | None = None,
+                include_abstract: bool = False)
+    -> tuple[dict[str, list[Chunk]], list[ScoredChunk]]
 
 # researchos.processing.summarizer
 summarize_paper(paper: Paper, api_key: str, model: str,
