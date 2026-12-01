@@ -1,7 +1,8 @@
 # ResearchOS — Current Status
 
 Snapshot date: **2026-12-01 local (2026-11-30 UTC)**. Branch: `main`. HEAD: latest
-commit on `main`. Working tree: clean after the latest commit.
+commit on `main`. Working tree: TD-13 query-planner change plus its tests and doc
+updates are uncommitted (see `HANDOFF.md`).
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -12,7 +13,7 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **169 passed** (`python -m pytest -q`, 0.14 s, exit 0).
+- Test suite: **172 passed** (`python -m pytest -q`, 0.13 s, exit 0).
 - Live two-turn follow-up re-verified on 2026-12-01: exit 0, 11 sources reused,
   no re-search, logs contain `model`, `package_version`, and `unchecked_claims`.
 - Live fixed-query evaluation verified with **no Groq credentials**: exit 0,
@@ -24,6 +25,11 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
   coverage **1/4 (0.25)**, 20 claims, 12 supported (0.60), 5 unchecked from one empty
   checker reply. Fixed queries on the same questions score 4/4 retrieval hits, so
   generated-query wording is the bottleneck, not retrieval depth.
+- Generated-query retrieval on that same 4-question subset (17:22): **4/4 hits, mean
+  recall 1.00**, exit 0, up from 1/4 (0.25). The planner now demands specific
+  technical phrasing and a complete-title `ti:` query for a landmark paper; the
+  partial title `ti:"retrieval-augmented generation"` was the recorded miss. TD-13
+  closed.
 - `--per-query 8` added no recall over 4 on the cross-domain subset (both 4/4), so the
   default stays 4.
 - Section-aware passage selection now uses numbered heading hierarchies; a real-PDF
@@ -140,6 +146,33 @@ predates that change. Only diffusion retrieved its expected paper. Support on th
 RLHF question was 6/6 despite 0/1 retrieval, confirming support measures the
 answer/checker path.
 
+### Generated-query retrieval baseline (2026-12-01, 17:19–17:22 local)
+
+```bash
+python -m researchos.evaluation --file data/eval-cross-domain.json --generated-queries
+```
+
+Exit 0; 4 questions, 0 failed; no arXiv or Groq retries this run. Model
+`openai/gpt-oss-120b`, generated queries, `--per-query 4`, `--delay 5`.
+
+| Metric | Before the planner rewrite | After |
+|---|---|---|
+| Retrieval hits | 1/4 | **4/4** |
+| Mean recall | 0.25 | **1.00** |
+
+| Question | Third (field) query | Retrieval |
+|---|---|---|
+| transformer-architecture | `ti:"Attention Is All You Need"` | 1/1 |
+| retrieval-augmented-generation | `ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"` | 1/1 |
+| rlhf-alignment | `ti:"Training language models to follow instructions with human feedback"` | 1/1 |
+| diffusion-models | `ti:"Denoising Diffusion Probabilistic Models"` | 1/1 |
+
+Each question also got two plain phrases (one broad, one naming a task or mechanism).
+Earlier readings while the prompt was being edited, with no log kept, were 0/4 with
+topic-only spellings and 3/4 once exact titles appeared; RAG stayed at 0/1 while the
+planner emitted the partial title. Those are successive samples of the prompt being
+edited, not a controlled A/B.
+
 ### Retrieval-depth check (2026-12-01, 14:44–14:45 local)
 
 Fixed queries, 4 cross-domain questions, no Groq credentials, exit 0 for both runs.
@@ -196,7 +229,7 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `python -m pytest -q` | 169 passed, exit 0 |
+| Full test suite | `python -m pytest -q` | 172 passed, exit 0 |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed |
 | Live evaluation, no keys | `GROQ_API_KEY= GROQ_MODEL= ... --limit 1` | exit 0, recall 0.50 |
 | Live `--answers` coverage | `python -m researchos.evaluation --answers --limit 3` | exit 0, coverage 0.25, support 0.67, 0 unchecked |
@@ -204,7 +237,8 @@ Both requests exited 0. These are spot checks, not a retrieval baseline.
 | Retrieval depth | `... --file data/eval-cross-domain.json --per-query 4 / 8` | both 4/4 hits, recall 1.00 |
 | Passage sample | real PDF `2202.12508` | method/evaluation/conclusion excerpts |
 | Live field queries | `ti:"attention..."`, `au:goodfellow ti:"..."` | canonical papers first |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 169 functions in 13 files |
+| Generated-query retrieval | `... --file data/eval-cross-domain.json --generated-queries` | exit 0, 4/4 hits, mean recall 1.00 |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 172 functions in 13 files |
 | Environment | `python -V` | 3.14.5 |
 | Working tree | `git status --short` | clean after the current commit |
 
@@ -216,16 +250,19 @@ Not run: `--summarize`, end-to-end `--ask --full-text`.
    still be skipped by the model.
 2. **Evaluation sample size**: answer coverage and support are recorded on 3 GNN and
    4 cross-domain questions; no full 18-question answer run.
-3. **Generated queries miss canonical papers**: fixed queries scored 4/4 retrieval hits
-   on the cross-domain subset; generated queries scored 1/4. Field hints only help when
-   the planner emits them.
-4. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
-5. **No packaging/CI**: regressions are caught only when someone runs pytest.
+3. **Generated-query breadth**: generated queries now match fixed queries (4/4 hits,
+   recall 1.00) on the 4-question cross-domain subset, but that subset is small and every
+   question has an obvious landmark paper. Nothing yet measures generated queries on the
+   full 18-question set (TD-26).
+4. **Exact titles depend on the model**: a landmark query is only emitted when the
+   planner recognizes the paper; a misremembered title retrieves nothing, so the prompt
+   falls back to plain phrases when unsure.
+5. **Unverified live paths**: `--summarize` and end-to-end `--full-text`.
+6. **No packaging/CI**: regressions are caught only when someone runs pytest.
 
 ## 8. Recommended next milestone
 
-Improve the query-planning prompt (TD-13) and measure it with a generated-query
-retrieval run on the cross-domain subset. The target is recall 4/4 at the current
-`--per-query 4`; the fixed-query run proves the papers are retrievable at that depth.
-TD-12 and TD-14 are closed. After TD-13, live-verify `--summarize` and
-`--ask --full-text` (TD-25).
+Live-verify `--summarize` and end-to-end `--ask --full-text` (TD-25): both are the last
+unverified live paths. Then extend the generated-query measurement to the full
+18-question golden set (TD-26), because the 4/4 result covers only four landmark
+questions. TD-12, TD-13, and TD-14 are closed.

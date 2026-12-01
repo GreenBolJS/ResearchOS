@@ -42,7 +42,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/` | No database, no migrations |
-| Tests | `pytest` | 169 tests, no network or API key needed |
+| Tests | `pytest` | 172 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
 Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`.
@@ -87,7 +87,7 @@ Details: `docs/ARCHITECTURE.md` and `docs/DATA_FLOW.md`.
 | Term | Meaning |
 |---|---|
 | **Paper** | Immutable record: title, authors, abstract, arXiv abstract URL. No PDF field. |
-| **Query phrase** | 2–4 word arXiv search string generated for `--ask`. |
+| **Query phrase** | 3–6 word arXiv search phrase generated for `--ask`; may be a complete-title `ti:` field query for a landmark paper. |
 | **Source** | A retrieved paper, numbered in the prompt and in the answer. |
 | **Claim line** | A line of the answer containing at least one citation marker. |
 | **Verdict** | `SUPPORTED`, `PARTIAL`, `UNVERIFIED`, or `UNSUPPORTED` for a claim. |

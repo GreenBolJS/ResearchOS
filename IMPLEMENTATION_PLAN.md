@@ -29,7 +29,7 @@ semantics are decided and locked by a test.
 
 | ID | Work | Depends on | Acceptance | Status |
 |---|---|---|---|---|
-| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (169 tests today) |
+| P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (172 tests today) |
 | P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
 | P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
@@ -42,15 +42,15 @@ answer coverage is now measured too.
 ## Phase 2 — Retrieval quality (next)
 
 Current baseline: 18/18 questions hit at least one expected paper, mean recall
-0.88 (retrieval only, fixed queries). The cross-domain answer subset retrieves 4/4
-with fixed queries but only 1/4 with generated queries, so query wording is the
-current bottleneck.
+0.88 (retrieval only, fixed queries). The cross-domain subset retrieves 4/4 with both
+fixed and generated queries as of 2026-12-01; the earlier 1/4 with generated queries
+was query wording, which the TD-13 prompt rewrite fixed.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
 | P2.1 | Author/title-aware arXiv search (`au:`, `ti:` variants) | Phase 1 | **Done 2026-12-01:** `build_query` supports `au:`/`ti:`/`abs:` with quoted values and hyphen variants; tests added; live checks returned the original Transformer and GAN papers first. |
 | P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | **Done 2026-12-01:** depth 8 added no recall over 4 on the cross-domain subset (both 4/4, mean recall 1.00) and nearly doubled papers; default stays 4. |
-| P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | Generated-query recall improves on a documented run (TD-13, next) |
+| P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | **Done 2026-12-01:** prompt demands specific technical phrasing and complete-title `ti:` queries; generated-query retrieval on the cross-domain subset went from 1/4 to 4/4 (mean recall 1.00). TD-13 closed; TD-26 extends the measurement to all 18 questions. |
 | P2.4 | Add a retrieval regression check that does not require network (fixture-based) | P2.1 | Test fails if query building regresses |
 
 **Risk:** arXiv relevance ranking is external and unstable; treat changes as

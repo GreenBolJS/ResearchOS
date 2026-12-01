@@ -188,7 +188,10 @@ default_run_path(question, directory=RUNS_DIR) -> Path
 `build_query` accepts explicit arXiv fields in the query: `au:` (author), `ti:`
 (title), and `abs:` (abstract). Quote multi-word values, for example
 `au:"Yoshua Bengio"` or `ti:"attention is all you need"`. Field clauses are ANDed
-with any plain words; plain-only queries keep the original wrapping behavior.
+with any plain words; plain-only queries keep the original wrapping behavior. A quoted
+field value is kept as one exact phrase, so a complete title keeps its stopwords
+(`ti:"retrieval-augmented generation for knowledge-intensive nlp tasks"`); hyphenated
+values also try the unhyphenated spelling.
 
 ## 6. Versioning
 

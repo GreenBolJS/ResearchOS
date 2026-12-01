@@ -56,6 +56,27 @@ def test_generate_queries_preserves_field_quotes(monkeypatch):
     ]
 
 
+def test_generate_queries_keeps_a_complete_title_intact(monkeypatch):
+    reply = (
+        'ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"\n'
+        "knowledge-intensive language models retrieval"
+    )
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert generate_queries("q", "k", "m") == [
+        'ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"',
+        "knowledge-intensive language models retrieval",
+    ]
+
+
+def test_query_prompt_demands_a_complete_title_with_a_distinctive_term():
+    # The RAG question only retrieved its expected paper once the planner sent
+    # the full title instead of the partial one, so the prompt must keep saying so.
+    prompt = research_agent.QUERY_SYSTEM_PROMPT
+    assert "complete title" in prompt
+    assert "distinctive" in prompt
+    assert 'ti:"attention is all you need"' in prompt
+
+
 def test_plain_text_strips_bold_and_italic():
     text = "1. **Restrict steps** - a *finite* number [1]."
     assert research_agent.plain_text(text) == "1. Restrict steps - a finite number [1]."

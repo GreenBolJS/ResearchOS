@@ -59,7 +59,8 @@ Paper + optional data/text/<id>.txt
 question
   → generate_queries()             LLM: 3 phrases (list markers/quotes cleaned,
                                    deduplicated, max 3; fallback: question);
-                                   may include au:/ti: hints for named papers
+                                   may include a complete-title ti: (or au:) query
+                                   for a landmark paper it recognizes
   → for each phrase: search_arxiv(match="all_words"), sleep 3 s between calls
       query form: (ti:"w" OR abs:"w") AND ... ; hyphen variants tried;
       stopwords dropped; oversmoothing/over-squashing normalized;

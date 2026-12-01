@@ -107,7 +107,7 @@ Run `python -m researchos.main --help` for all options.
 
 ## How `--ask` works
 
-1. The LLM turns your question into three short arXiv search phrases. When the question names a paper or author, it can add `ti:` or `au:` hints, which search titles and authors directly instead of only title/abstract keywords.
+1. The LLM turns your question into three short arXiv search phrases: one broad topic, one naming a specific task or mechanism, and, for a landmark paper it recognizes, a `ti:` query with the complete title. A partial title matches too many newer papers, so the full title is required. `ti:` searches titles and `au:` searches authors directly instead of only title/abstract keywords.
 2. Each phrase is searched and the papers are deduplicated.
 3. With `--full-text`, the two papers whose titles and abstracts best match the question are downloaded, their text extracted, and three ~800-character passages selected by keyword overlap, preferring method and results sections. Numbered section hierarchies are used to find descriptively titled method sections, and the abstract is not re-selected because it is already in the source text.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
@@ -130,7 +130,7 @@ Run the full answer and citation check (slower, more API calls):
 
 The report shows, per question, how many expected papers were retrieved (recall) and which are missing. With `--answers`, it also shows whether the answer cited those expected papers (answer coverage), plus the checker's supported/partial/unverified/unsupported counts from the run log. Claims the checker skipped are reported as unchecked and stay in the support-rate denominator, so the rate is not inflated by missing checks.
 
-Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 questions hit at least one expected paper, mean recall 0.88, no failed questions. The set now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. The earlier 10-question GNN-only set scored 10/10 hits and mean recall 0.78; before fixed queries and retry handling, it scored 6/9 hits with mean recall 0.52.
+Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 questions hit at least one expected paper, mean recall 0.88, no failed questions. The set now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. The earlier 10-question GNN-only set scored 10/10 hits and mean recall 0.78; before fixed queries and retry handling, it scored 6/9 hits with mean recall 0.52. Generated queries on the 4-question cross-domain subset (2026-12-01, after the query-planning rewrite): 4/4 hits, mean recall 1.00, up from 1/4.
 
 ## Limitations
 
@@ -146,7 +146,7 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 - Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
 - Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
 - The evaluation set is small but now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
-- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author; live checks on 2026-12-01 returned the original Transformer and GAN papers first with those fields.
+- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author; live checks on 2026-12-01 returned the original Transformer and GAN papers first with those fields. Generated queries now add those hints for landmark papers (4/4 retrieval hits on the cross-domain subset), but a title the model does not know exactly still falls back to plain phrases.
 - arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.
 
 ## Running tests

@@ -47,6 +47,14 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- The query-planning prompt now demands specific technical phrasing (3–6 words, one
+  broad phrase, one naming a task/mechanism, no question words or generic filler) and,
+  for a landmark paper the model knows, a `ti:` query with the **complete title** plus a
+  distinctive term. A partial title was the recorded failure: `ti:"retrieval-augmented
+  generation"` matched newer papers and never reached `2005.11401`, while the complete
+  title returned the original first. Generated-query retrieval on the cross-domain
+  subset went from 1/4 hits to 4/4. Two tests lock the query-cleaning and exact-phrase
+  behavior of a complete title, and one locks the prompt's requirement.
 - `research()` now delegates to `research_session()` and returns the final answer plus
   cited papers, preserving its public signature.
 - `--show-evidence` now prints rejected checker quotes as well as verified evidence;
@@ -81,6 +89,10 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   (0.60), 5 unchecked from one empty checker reply.
 - Cross-domain fixed-query retrieval at `--per-query 4` and `8`: both 4/4 hits and mean
   recall 1.00; depth 8 nearly doubled papers with no recall gain, so the default stays 4.
+- Generated-query retrieval on the 4-question cross-domain subset (2026-12-01, 17:19–17:22
+  local, `openai/gpt-oss-120b`): exit 0, **4/4 retrieval hits, mean recall 1.00**, up
+  from 1/4 (0.25) before the planner rewrite. Every question's third query was an
+  exact-title `ti:` clause for its landmark paper.
 - Real-PDF passage sample (`2202.12508`): selected excerpts came from the method,
   empirical evaluation, and conclusion after numbered-section inference.
 - Test suite: 141 passed.
@@ -89,6 +101,7 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Test suite after answer-coverage reporting: 147 passed.
 - Test suite after field-aware search: 157 passed.
 - Test suite after section-aware passages and empty-reply retries: 169 passed.
+- Test suite after the query-planner rewrite for TD-13: 172 passed.
 
 ## 2026-11-30 — `24d8946` Expand golden set across research domains
 

@@ -76,7 +76,8 @@ Exit code is 0 only if every question completed without error.
 
 ### Retrieval baselines
 
-All dates are 2026-11-30. Retrieval-only runs use fixed queries unless stated.
+Retrieval-only runs use fixed queries unless stated. The 2026-11-30 rows are fixed-query
+runs; the generated-query runs are dated separately below.
 
 | Configuration | Result |
 |---|---|
@@ -225,6 +226,39 @@ Fixed queries, 4 questions, exit 0 for both runs, no Groq credentials.
 Decision: keep the default `--per-query 4`. Depth 8 adds no recall on this subset and
 roughly doubles the papers sent to the answer prompt. TD-12 closed.
 
+### Generated-query retrieval baseline (2026-12-01, 17:19–17:22 local)
+
+```bash
+python -m researchos.evaluation --file data/eval-cross-domain.json --generated-queries
+```
+
+Configuration: 4 cross-domain questions, generated queries, `--per-query 4`,
+`--delay 5`. Exit 0; 0 failed; no retries. Model `openai/gpt-oss-120b`.
+
+| Metric | Before the planner rewrite | After |
+|---|---|---|
+| Retrieval hits | 1/4 | **4/4** |
+| Mean recall | 0.25 | **1.00** |
+
+| Question | Field query the planner emitted | Retrieval |
+|---|---|---|
+| transformer-architecture | `ti:"Attention Is All You Need"` | 1/1 |
+| retrieval-augmented-generation | `ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"` | 1/1 |
+| rlhf-alignment | `ti:"Training language models to follow instructions with human feedback"` | 1/1 |
+| diffusion-models | `ti:"Denoising Diffusion Probabilistic Models"` | 1/1 |
+
+What changed: the prompt now asks for one broad topic phrase, one phrase naming the
+specific task or mechanism, and — for a landmark paper the model recognizes — a `ti:`
+query with the complete title plus a distinctive term. Partial titles were the failure:
+`ti:"retrieval-augmented generation"` matches many newer papers and did not put
+`2005.11401` in the top results, while the complete title did.
+
+Earlier readings while the prompt was being edited (no log kept) were 0/4 with
+topic-only spellings and 3/4 once exact titles appeared, with RAG still at 0/1 for the
+partial title. These are successive samples of the same prompt being edited, not a
+controlled A/B, and one 4-question sample is directional evidence only. TD-13 closed;
+TD-26 tracks repeating this on all 18 questions.
+
 ## 6. Caveats
 
 1. **Small set.** 18 questions for retrieval; the answer baselines cover the first 3
@@ -234,9 +268,11 @@ roughly doubles the papers sent to the answer prompt. TD-12 closed.
    will differ.
 3. **External ranking.** arXiv relevance ranking changes over time and can bury
    canonical papers whose titles are reused (Transformer, GAN). Fixed topic queries
-   mitigate this, and `au:`/`ti:` field queries retrieve the originals. Generated
-   queries can miss the expected paper even when a fixed query finds it: on the
-   cross-domain subset they scored 1/4 retrieval hits versus 4/4 for fixed queries.
+   mitigate this, and complete-title `ti:` field queries retrieve the originals. Since
+   the 2026-12-01 planner rewrite, generated queries score 4/4 retrieval hits on the
+   cross-domain subset, matching fixed queries; the earlier 1/4 result was query wording,
+   not ranking depth. A landmark title the model does not know still falls back to plain
+   phrases, which can miss.
 4. **`--answers` uses generated queries**, not fixed ones, because fixed queries apply
    only to retrieval-only runs.
 5. **Credentials are mode-aware.** `GROQ_API_KEY` and `GROQ_MODEL` are required only

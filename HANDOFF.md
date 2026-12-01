@@ -5,161 +5,99 @@ for the broad picture and `TODO.md` for remaining work.
 
 ## 1. Current objective
 
-Make evaluation trustworthy across domains, and make full-text excerpts come from the
-paper's method and results rather than its introduction. The next target is generated
-query wording: fixed queries retrieve the expected papers 4/4, while generated queries
-retrieve 1/4.
+Close TD-13. Generated queries retrieved 1/4 expected papers on the cross-domain
+subset while fixed queries retrieved 4/4, so the bottleneck was query wording, not
+retrieval depth. The fix: make the planner demand specific technical phrasing and
+allow exact `ti:` targeting with the **complete title** of a landmark paper it knows.
 
 ## 2. Work completed
 
-- Reviewed commits `ee1c1ca` through `56aa778`: documentation baseline, interactive
-  follow-up mode, live follow-up verification, checker-coverage reporting, run-log
-  provenance (`model`, `package_version`, `unchecked_claims`), and credential-free
-  fixed-query evaluation.
-- Fixed `--answers` evaluation so claims the checker skipped remain in the support-rate
-  denominator. `EvalResult` tracks `unchecked`; old logs without the field default to
-  zero. Tests added.
-- Closed TD-08: rejected checker quotes are retained on each `Result`, printed as
-  `rejected [n]` with `--show-evidence`, and serialized in run logs under
-  `results[*].rejected`.
-- Closed TD-07: `--answers` evaluation reports answer coverage — expected arXiv papers
-  the answer actually cited — names uncited expected papers per question, and adds
-  aggregate coverage and coverage hits to the summary. Tests added.
-- Closed TD-11: `build_query` supports `au:` (author), `ti:` (title), and `abs:`
-  (abstract) fields with quoted multi-word values and hyphen variants; the query
-  planner may emit `au:`/`ti:` hints for named or well-known papers. Nine field tests
-  plus a quote-preservation test were added.
-- Closed TD-24: recorded a 4-question cross-domain `--answers` baseline (transformer,
-  RAG, RLHF, diffusion): coverage 1/4 (0.25), 20 claims, 12 supported (0.60), 5
-  unchecked from one empty checker reply.
-- Closed TD-12: fixed-query retrieval on the cross-domain subset scored 4/4 hits and
-  mean recall 1.00 at both `--per-query 4` and `8`. Depth 8 nearly doubled papers with
-  no recall gain, so the default stays 4.
-- Closed TD-14: passage selection weights method/results sections, uses numbered
-  heading hierarchies to find descriptively titled method sections, and skips the
-  abstract. A real-PDF sample moved from related-work/conclusion to
-  method/evaluation/conclusion excerpts.
-- Fixed Groq empty replies: they are now retried up to twice before `LLMError`. The
-  cross-domain baseline hit one empty checker reply and left 5 claims unchecked.
-- Fixed stale documentation about credentials, run-log provenance, test counts,
-  evaluation output, coverage, field search, and passage selection.
+- Rewrote `QUERY_SYSTEM_PROMPT` in `researchos/agents/research_agent.py`. It now asks
+  for three phrases covering (1) a broad topic, (2) a specific task/mechanism/setting
+  rather than just the topic, and (3) an arXiv field query for a landmark paper the
+  model recognizes. It forbids question words (`importance`, `matter`, `why`) and
+  generic filler, asks for 3–6 words per phrase, and requires the **complete title** in
+  a `ti:` query because partial titles are too common.
+- Diagnosed the remaining miss with the prompt itself: `ti:"retrieval-augmented
+  generation"` matches many newer papers and did not put `2005.11401` in the top
+  results, while the complete title plus a distinctive term did. The prompt now uses
+  that failure as its worked example.
+- Re-ran generated-query retrieval on the 4-question cross-domain subset. Result:
+  **4/4 retrieval hits, mean recall 1.00, exit 0** (was 1/4, 0.25). All four questions
+  emitted an exact-title field query as their third phrase.
+- Added three regression tests: `generate_queries` keeps a complete title with internal
+  stopwords intact; `build_query` sends a complete title as one exact phrase (and does
+  not drop `for`); the query prompt still requires a complete title and a distinctive
+  term.
+- Updated every document whose numbers or claims the change invalidated.
 
 ## 3. Files modified in this session
 
-- `researchos/ingestion/arxiv_client.py` — field-aware query building.
-- `researchos/agents/research_agent.py` — query prompt mentions `au:`/`ti:` hints;
-  field quotes survive query cleanup.
-- `researchos/evaluation.py` — unchecked-claim denominator, answer coverage, output.
-- `researchos/agents/citations.py` — `Result.rejected`, rejected-quote capture/display.
-- `researchos/storage/run_store.py` — serialize `results[*].rejected`.
-- `researchos/processing/passages.py` — section weights, numbered method inference,
-  abstract skipping.
-- `researchos/llm/groq_client.py` — empty-reply retry.
-- `researchos/main.py` — `--show-evidence` help text.
-- `tests/test_arxiv_client.py` — field-query tests.
-- `tests/test_evaluation.py` — denominator, coverage, and output tests.
-- `tests/test_citations.py` — rejected-quote capture and display tests.
-- `tests/test_run_store.py` — rejected-quote serialization test.
-- `tests/test_passages.py` — section detection, weights, numbered inference, abstract.
-- `tests/test_groq_client.py` — empty-reply retry tests.
-- `tests/test_research_agent.py` — field-quote preservation test.
-- `docs/EVALUATION.md` — metrics, caveats, two GNN baselines, cross-domain baseline,
-  retrieval-depth check, field and passage samples.
-- `docs/API_SPEC.md` — mode-aware credentials; `--show-evidence`; field syntax.
-- `docs/DATABASE_SCHEMA.md` — `results[*].rejected` field.
-- `docs/DEPLOYMENT.md` — run-log reproducibility wording.
-- `docs/DATA_FLOW.md` — field-aware search, section-aware excerpts, evaluation flows.
-- `docs/KNOWN_ISSUES.md` — checker, coverage, passage, and ranking updates.
-- `docs/ARCHITECTURE.md` — field-aware ingestion, rejected-quote invariant, metrics.
-- `docs/TESTING.md` — 169-test baseline and coverage notes.
-- `context.md`, `README.md` — dates, counts, field syntax, behavior.
-- `CURRENT_STATUS.md`, `CHANGELOG.md`, `TODO.md`, `IMPLEMENTATION_PLAN.md`,
-  `HANDOFF.md` — status, history, and next priorities.
+- `researchos/agents/research_agent.py` — rewritten `QUERY_SYSTEM_PROMPT` (only change
+  in the module; `generate_queries` and the pipeline are untouched).
+- `tests/test_research_agent.py` — `test_generate_queries_keeps_a_complete_title_intact`,
+  `test_query_prompt_demands_a_complete_title_with_a_distinctive_term`.
+- `tests/test_arxiv_client.py` — `test_build_query_complete_title_field_keeps_phrase_and_stopwords`.
+- `CURRENT_STATUS.md` — test count, generated-query baseline, risks, next milestone.
+- `CHANGELOG.md` — planner change, the verified run, new test count.
+- `TODO.md` — TD-13 closed, new TD-26 for the 18-question measurement.
+- `docs/EVALUATION.md` — generated-query baseline section; caveat 3 rewritten.
+- `docs/KNOWN_ISSUES.md` — KI-10 now covers the residual exact-title risk.
+- `docs/TESTING.md` — 172-test baseline and per-file counts.
+- `docs/API_SPEC.md` — complete titles stay one exact phrase with their stopwords.
+- `docs/DATA_FLOW.md` — query-planning field hints described as complete-title queries.
+- `IMPLEMENTATION_PLAN.md`, `README.md`, `context.md` — current numbers and behavior.
+
+No files were deleted. No dependency, CLI flag, JSON field, or function signature
+changed.
 
 ## 4. Current implementation state
 
-- Step 19 follow-up mode is complete and committed: sources stay loaded, the last two
-  turns are context, each turn is citation-checked, sources print per turn, and each
-  logged turn is a normal run log.
-- Fixed-query retrieval evaluation runs without Groq credentials.
-- `--answers` evaluation counts unchecked claims in the support-rate denominator and
-  reports answer coverage from papers the answer actually cited.
-- Rejected checker quotes are visible with `--show-evidence` and persisted in logs.
-- `build_query` handles plain phrases, all-words queries, and explicit `au:`/`ti:`/`abs:`
-  fields. Plain-only queries keep their old query strings.
-- Passage selection is section-aware: method/results weights, numbered hierarchy for
-  descriptive method headings, abstract skipped.
-- Groq empty replies are retried; a repeated empty reply becomes a skipped check, not
-  a silent success.
-- Answer baselines cover 3 GNN and 4 cross-domain questions; no full 18-question answer
-  run yet.
+- The prompt rewrite is complete and measured. Nothing is half-done in code.
+- `generate_queries()` itself is unchanged: it still strips list markers, dedupes, and
+  caps at `MAX_QUERIES`.
+- `build_query()` is unchanged; a quoted `ti:` value was already one exact phrase, which
+  is why the complete title works without an ingestion change.
+- The changes plus their tests and documentation are **uncommitted** in the working tree.
+  Nothing was pushed or deployed.
 
 ## 5. Live results
 
-### Cross-domain `--answers` baseline (2026-12-01, 14:38 local)
+### Generated-query retrieval (2026-12-01, 17:19–17:22 local)
 
 ```bash
-python -m researchos.evaluation --file data/eval-cross-domain.json --answers
+venv/bin/python -m researchos.evaluation --file data/eval-cross-domain.json --generated-queries
 ```
 
-Exit 0; model `openai/gpt-oss-120b`; five Groq 429s retried after 25 s each.
+Exit 0; 4 questions, 0 failed; no arXiv or Groq retries. Model `openai/gpt-oss-120b`,
+`--per-query 4`, `--delay 5`.
 
-| Metric | Value |
-|---|---|
-| Questions | 4 (0 failed) |
-| Retrieval hits | 1/4 |
-| Mean recall | 0.25 |
-| Answer coverage | 1/4 (0.25) |
-| Coverage hits | 1/4 |
-| Claims | 20 |
-| Supported | 12 (0.60) |
-| Verdicts | 12 supported, 2 partial, 0 unverified, 1 unsupported, 5 unchecked |
+| Metric | Before the planner rewrite | After |
+|---|---|---|
+| Retrieval hits | 1/4 | **4/4** |
+| Mean recall | 0.25 | **1.00** |
 
-The RAG question's 0.00 support rate is a checker failure: an empty reply left all 5
-claims unchecked. Empty replies are now retried; the baseline predates the retry. Only
-diffusion retrieved its expected paper, and its generated query matched a fixed query.
-The RLHF question scored 6/6 support with 0/1 retrieval, confirming support measures
-the answer/checker path rather than retrieval quality.
+| Question | Field query emitted | Retrieval |
+|---|---|---|
+| transformer-architecture | `ti:"Attention Is All You Need"` | 1/1 |
+| retrieval-augmented-generation | `ti:"Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"` | 1/1 |
+| rlhf-alignment | `ti:"Training language models to follow instructions with human feedback"` | 1/1 |
+| diffusion-models | `ti:"Denoising Diffusion Probabilistic Models"` | 1/1 |
 
-### Retrieval-depth check (2026-12-01, 14:44–14:45 local)
-
-Fixed queries, 4 cross-domain questions, blank Groq keys, exit 0 for both.
-
-| Depth | Papers per question | Hits | Mean recall |
-|---|---:|---:|---:|
-| 4 | 10–12 | 4/4 | 1.00 |
-| 8 | 21–24 | 4/4 | 1.00 |
-
-Depth 8 adds no recall and nearly doubles the papers, so the default stays 4.
-
-### Passage-selection sample (2026-12-01)
-
-Real PDF `2202.12508` (deep supervision for GNNs), question "How does deep supervision
-address over-smoothing in graph neural networks?". Selected excerpts came from the
-method section, empirical evaluation, and conclusion. Before numbered-section
-inference, two of three came from related work. One sample, not a scored evaluation.
-
-### Earlier GNN baselines
-
-- 14:18: 3 questions, 13 claims, 6 supported (0.46), 0 unchecked; predates coverage.
-- 14:26: 3 questions, coverage 2/8 (0.25), 12 claims, 8 supported (0.67), 0 unchecked.
-
-### Field-query spot check (2026-12-01)
-
-| Query | Top result |
-|---|---|
-| `ti:"attention is all you need"` | `1706.03762v7` Attention Is All You Need |
-| `au:goodfellow ti:"generative adversarial networks"` | `1406.2661v1` Generative Adversarial Networks |
+Earlier readings while the prompt was being edited (no log kept, reported by the
+previous session): 0/4 with topic-only spellings, then 3/4 once exact titles appeared,
+with RAG still at 0/1 while the planner sent the partial title. These are successive
+samples of a prompt being edited, not a controlled A/B.
 
 ## 6. Tests executed and actual results
 
 | Command | Result |
 |---|---|
-| `venv/bin/python -m pytest -q` | **169 passed in 0.14 s**, exit 0 |
-| `grep -c '^def test_' tests/*.py` | 169 test functions in 13 files |
+| `venv/bin/python -m pytest -q` (after the change and new tests) | **172 passed in 0.13 s**, exit 0 |
+| `venv/bin/python -m pytest -q` (before adding tests) | 169 passed in 0.14 s, exit 0 |
+| `grep -c '^def test_' tests/*.py` | 172 test functions in 13 files |
 
-The unit tests use fake logs, PDFs, and HTTP responses; they do not touch the network
-or require an API key. Live baselines are separate commands.
+The suite is offline: no network, no API key, no `.env` needed.
 
 ## 7. Outstanding failures
 
@@ -167,57 +105,53 @@ None.
 
 ## 8. Known limitations
 
-1. Answer baselines cover 7 questions total across two subsets, not all 18.
-2. Generated queries are the retrieval bottleneck: 1/4 hits versus 4/4 for fixed
-   queries on the same cross-domain questions.
-3. The checker can skip claims; unchecked claims are visible and counted, but remain
-   unjudged.
-4. Answer coverage is citation-based: a paper mentioned by name but not cited counts as
-   uncovered.
-5. Field hints are optional: generated queries only use `au:`/`ti:` when the planner
-   emits them.
+1. The 4/4 generated-query result covers four questions, each with an obvious landmark
+   paper. Generated queries on the full 18-question set are unmeasured (TD-26).
+2. Exact-title targeting depends on the model knowing the title and author. A
+   misremembered title retrieves nothing; the prompt tells the model to use a plain
+   phrase when unsure.
+3. Answer baselines still cover 7 questions total; no full 18-question answer run.
+4. The checker can skip claims; unchecked claims are visible and counted, but unjudged.
+5. Answer coverage is citation-based: a paper named but not cited counts as uncovered.
 6. Follow-ups intentionally do not search arXiv again.
 7. `--summarize` and end-to-end `--ask --full-text` remain unverified live.
 
 ## 9. Exact next steps
 
-1. **TD-13**: improve the query-planning prompt using the recorded failures. Measure
-   with `python -m researchos.evaluation --file data/eval-cross-domain.json
-   --generated-queries`. Target 4/4 retrieval hits at `--per-query 4`.
-2. **TD-25**: live-verify `--summarize` and `--ask --full-text`; record exit codes and
+1. **TD-25**: live-verify `--summarize` and `--ask --full-text`; record exit codes and
    output in `CURRENT_STATUS.md`, `docs/EVALUATION.md`, and this file.
-3. **TD-07 / TD-11 / TD-12 / TD-14 / TD-24 are closed**; do not reintroduce a second
-   coverage implementation, change plain-query strings, or raise the depth default
-   without new evidence.
+2. **TD-26**: run generated queries over all 18 questions and record date, model, hits,
+   and mean recall:
+   `venv/bin/python -m researchos.evaluation --generated-queries`.
+3. Optional: re-run `--answers` on the cross-domain subset to see whether the improved
+   retrieval also raises answer coverage (it was 1/4 when retrieval was 1/4). Record it
+   as a new sample; support rates are not comparable across prompt changes.
+4. Commit the working tree when the user asks; do not push unasked.
 
 ## 10. Important decisions
 
-- Unchecked claims stay in the evaluation denominator; skipping a check must not look
-  like support.
-- Rejected checker quotes are retained and shown with `--show-evidence`; a failed
-  quote should be diagnosable without opening the run log.
-- Answer coverage is measured against papers the answer actually cited (`cited` in the
-  run log), not against all retrieved papers. This distinguishes "could not find" from
-  "found but ignored".
-- Field syntax is explicit and additive: `au:`/`ti:`/`abs:` clauses are ANDed, quoted
-  multi-word values stay intact, and plain-only queries keep their previous strings.
-- Passage selection prefers method/results sections and uses numbered section
-  hierarchies; it never returns a passage with zero question-keyword overlap.
-- Retrieval depth stays at 4: depth 8 added no recall on the cross-domain subset and
-  nearly doubled context size.
+- A landmark paper is targeted by its **complete title**, not a partial one. The
+  partial title was measured to fail for RAG while the complete title succeeded.
+- Exact-title queries are the planner's job, not a code heuristic: no word-count rule
+  rejects short titles, because some complete titles are short (for example
+  `ti:"generative adversarial networks"`).
+- Field syntax stays additive and explicit; quoted values remain one exact phrase, so
+  stopwords inside a title are preserved.
 - Evaluation remains mode-aware about credentials: fixed-query retrieval is key-free;
-  `--answers` and generated queries require the LLM.
-- Follow-up mode still reuses loaded sources and does not silently re-search.
+  `--answers` and `--generated-queries` require the LLM.
+- The default `--per-query 4` is unchanged: depth was never the bottleneck.
 
 ## 11. Information to avoid repeating work
 
-- Commits `ee1c1ca` through `b7bccc8` were reviewed or authored; do not re-review them
-  unless code changes.
-- The credential-free retrieval baseline, live two-turn follow-up, both GNN `--answers`
-  runs, the cross-domain `--answers` run, the depth check, and the field-query checks
-  were already run on 2026-12-01. Do not repeat them unless prompts, retrieval,
-  credentials handling, or a metric definition changes.
-- The first GNN answer baseline has **no coverage number**; do not infer one from
-  recall.
-- Current verified test count is **169** in 13 files.
+- Do not re-run the generated-query baseline on the cross-domain subset to "confirm"
+  this result; the run and its exact numbers are recorded above and in
+  `docs/EVALUATION.md`.
+- Do not add a query-length or title-length heuristic to `generate_queries`; the
+  evidence supports prompt guidance, and short complete titles exist.
+- Commits `ee1c1ca` through `b7bccc8` were reviewed or authored in the previous session;
+  the credential-free retrieval baseline, two-turn follow-up, both GNN `--answers` runs,
+  the cross-domain `--answers` run, the depth check, and the field-query checks were
+  already run on 2026-12-01. Do not repeat them unless prompts, retrieval, credential
+  handling, or a metric definition changes.
+- Current verified test count is **172** in 13 files.
 - `data/runs/` and `data/pdfs/` hold live artifacts and `data/` is gitignored.

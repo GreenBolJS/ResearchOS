@@ -5,9 +5,8 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## P0 — Do next
 
-| ID | Item | Effort | Files | Acceptance |
-|---|---|---|---|---|
-| TD-13 | Improve generated-query prompt using recorded failures | M | `agents/research_agent.py` | Measured recall improvement on a documented run |
+No open P0 items. TD-13 closed 2026-12-01: generated-query retrieval on the
+cross-domain subset rose from 1/4 hits to 4/4.
 
 ## P1 — Correctness and trust
 
@@ -17,7 +16,9 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## P2 — Retrieval quality
 
-No open P2 items.
+| ID | Item | Effort | Files | Acceptance |
+|---|---|---|---|---|
+| TD-26 | Measure generated queries on all 18 golden questions | S | `data/`, `docs/EVALUATION.md` | Recorded run with date, model, hits, mean recall |
 
 ## P3 — Engineering hygiene
 
@@ -49,6 +50,12 @@ No open P2 items.
 
 ## Closed
 
+- 2026-12-01: **TD-13** — the query-planning prompt now demands specific technical
+  phrasing and a complete-title `ti:` query for a landmark paper the model knows.
+  Generated-query retrieval on the 4-question cross-domain subset went from 1/4 hits
+  (mean recall 0.25) to **4/4 (1.00)**, exit 0. A partial title was the recorded miss:
+  `ti:"retrieval-augmented generation"` never reached `2005.11401`, the complete title
+  returned it first. Three tests lock the contract. Residual work is TD-26.
 - 2026-12-01: Groq empty replies are retried up to twice before raising `LLMError`;
   this came from a live checker call that returned empty and left 5 claims unchecked.
   Two tests added.

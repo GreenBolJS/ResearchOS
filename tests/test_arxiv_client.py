@@ -123,6 +123,19 @@ def test_build_query_abstract_field_keeps_phrase():
     )
 
 
+def test_build_query_complete_title_field_keeps_phrase_and_stopwords():
+    # A complete title must reach arXiv as one exact phrase: stopwords like
+    # "for" are part of the title and must not be dropped.
+    query = arxiv_client.build_query(
+        'ti:"retrieval-augmented generation for knowledge-intensive nlp tasks"',
+        match="all_words",
+    )
+    assert query == (
+        '(ti:"retrieval-augmented generation for knowledge-intensive nlp tasks" '
+        'OR ti:"retrievalaugmented generation for knowledgeintensive nlp tasks")'
+    )
+
+
 def test_build_query_combines_author_and_title_fields():
     assert (
         arxiv_client.build_query(
