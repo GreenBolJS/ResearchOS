@@ -10,7 +10,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**211 passed**, exit 0, on Python 3.14.5 (2026-12-02).
+**244 passed**, exit 0, on Python 3.14.5 (2026-12-02).
 
 Useful variants:
 
@@ -28,6 +28,7 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 25 | Pure citation parsing, renumbering, quote verification, rejected quotes, verdicts |
 | `tests/test_research_agent.py` | 32 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, complete-title and multi-title queries, query recovery, per-chunk score logging |
+| `tests/test_web.py` | 33 | Web payload serialization (including claim lines), credential/error mapping, session create, follow-up, delete, bounded store, static asset packaging, and HTTP handler routing/static/body-limit behavior |
 | `tests/test_arxiv_client.py` | 31 | Query building (including `au:`/`ti:`/`abs:` fields, complete titles, and `any_words`), XML parsing, retries, 403 reporting, sort/match validation |
 | `tests/test_evaluation.py` | 25 | Golden-set/held-out loading, pooled and budgeted recall/MRR/nDCG, answer coverage, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
 | `tests/test_passages.py` | 18 | Section detection/weights, numbered method inference, keyword scoring, reference stripping, chunking, selection |
@@ -75,6 +76,16 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
   capped at two, sources printed per turn, one log per turn, `LLMError` continues,
   EOF/Ctrl-C/`exit` terminate, `--follow-up` without `--ask` exits 2, no-papers
   sessions skip the prompt.
+- Web API: payload serialization (papers, turns, cited claim lines, verdict evidence,
+  unchecked claims), health/credential checks, session creation, follow-up turn
+  appending, delete and unknown-session 404s, arXiv/LLM/input error mapping,
+  oldest-first session eviction, and packaged static assets. These tests call
+  `WebApp` directly with fake `research_session`/`answer_question` callables; they do
+  not open a socket.
+- HTTP handler: a harness calls `do_GET`/`do_POST`/`do_DELETE` with in-memory
+  `rfile`/`wfile`, so routing, JSON error bodies, static MIME types, traversal
+  rejection, malformed/non-object/oversized bodies, invalid `Content-Length`, and the
+  create/get/follow-up/delete lifecycle are covered in-process without a socket.
 - Checker coverage: a partial reply names the unchecked claim numbers and persists
   them as `unchecked_claims`; run logs record `model` and `package_version`.
 - Evaluation counts unchecked claims in the support-rate denominator and prints them;
@@ -114,6 +125,8 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
    rate-limit behavior under sustained load.
 6. Summaries cached across model/prompt changes (no test asserts invalidation,
    because no invalidation exists).
+7. Browser JavaScript is not unit-tested; the empty state and a synthetic conversation
+   were visually checked in Chromium.
 
 ## 6. Adding tests
 

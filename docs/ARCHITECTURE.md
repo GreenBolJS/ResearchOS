@@ -1,35 +1,44 @@
 # Architecture
 
-ResearchOS is a synchronous, single-process Python CLI. There is no server, no
-background worker, no database, and no browser code. One invocation does one thing
-and exits.
+ResearchOS has two interface layers: a synchronous Python CLI and an optional
+localhost-only web UI. Both call the same synchronous research pipeline. The web
+server uses `ThreadingHTTPServer` so different conversations may answer concurrently,
+but each request runs one pipeline synchronously. There is no database, background
+worker, or queue. A CLI invocation does one thing and exits; the web server stays up
+until interrupted.
 
 ## 1. Layers
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ Interface: researchos/main.py (argparse), researchos/evaluation.py │
-├──────────────────────────────────────────────────────────────┤
-│ Features: agents/research_agent.py, processing/summarizer.py │
-├──────────────────────────────────────────────────────────────┤
-│ Services: ingestion/arxiv_client.py, ingestion/pdf_downloader.py, │
-│           processing/pdf_text.py, processing/passages.py,     │
-│           llm/groq_client.py, storage/*.py                    │
-├──────────────────────────────────────────────────────────────┤
-│ Core: models.py (Paper), agents/citations.py (pure logic),    │
-│       config.py (paths + env)                                 │
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ Interfaces: researchos/main.py (argparse), researchos/evaluation.py  │
+│             researchos/web.py (localhost JSON API + static assets)   │
+├──────────────────────────────────────────────────────────────────────┤
+│ Frontend: researchos/webui/ (HTML/CSS/JS, no build step)             │
+├──────────────────────────────────────────────────────────────────────┤
+│ Features: agents/research_agent.py, processing/summarizer.py         │
+├──────────────────────────────────────────────────────────────────────┤
+│ Services: ingestion/arxiv_client.py, ingestion/pdf_downloader.py,    │
+│           processing/pdf_text.py, processing/passages.py,            │
+│           llm/groq_client.py, storage/*.py                           │
+├──────────────────────────────────────────────────────────────────────┤
+│ Core: models.py (Paper), agents/citations.py (pure logic),           │
+│       config.py (paths + env)                                        │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-Dependencies point downward only. `main` and `evaluation` may import features;
+Dependencies point downward only. `main`, `evaluation`, and `web` may import features;
 features import services and core; core imports nothing from the project except
-`models`. `agents/citations.py` performs no I/O.
+`models`. `agents/citations.py` performs no I/O. The frontend is static and talks only
+to `/api/` routes; it has no Python imports.
 
 ## 2. Components
 
 | Module | Responsibility | Key entry points |
 |---|---|---|
 | `main.py` | Parse args, dispatch commands, format terminal output, own exit codes | `main`, `build_parser`, `ask_command`, `follow_up_loop`, `fetch_papers`, `summarize_papers` |
+| `web.py` | Local HTTP server, JSON session API, static asset serving, browser-safe error mapping | `WebApp`, `SessionStore`, `Conversation`, `ResearchHandler`, `main` |
+| `webui/` | Vanilla HTML/CSS/JS conversation UI, citation rendering, source rail | `index.html`, `static/app.js`, `static/app.css` |
 | `config.py` | Resolve project paths, load `.env`, expose Groq settings | module constants |
 | `models.py` | Immutable `Paper` record | `Paper` |
 | `ingestion/arxiv_client.py` | Build phrase/all-words/any-words and field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, report 403 blocks, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response`, `ArxivBlockedError` |
@@ -59,6 +68,10 @@ features import services and core; core imports nothing from the project except
 
 `--ask` is terminal: other flags such as `--download` do not run in the same
 invocation, and `--save` is skipped when `--load` is used.
+
+`web.main(argv)` parses `--host`, `--port`, and `--open`, builds a `WebApp` with the
+configured Groq credentials, and serves until interrupted. It never changes the CLI
+entry points.
 
 ## 4. The `--ask` pipeline
 
@@ -106,7 +119,40 @@ papers, excerpts, the per-chunk retrieval scores, and a history of
 - `research()` remains the one-shot API: it calls `research_session()` and returns
   `(final_answer, cited_papers)`, preserving its old signature.
 
-## 6. Error strategy
+## 6. Local web server
+
+`researchos/web.py` is a transport adapter over the same feature layer (ADR-0008):
+
+- `WebApp` owns the credentials, a bounded `SessionStore`, and two injected callables
+  (`start=research_session`, `answer=answer_question`). Tests replace those callables
+  with fakes, so the API is tested without arXiv or Groq.
+- `Conversation` holds the `ResearchSession`, every `AnswerTurn`, the `full_text`
+  choice, creation time, and a per-conversation lock. `SessionStore` uses an
+  `OrderedDict` and an `RLock`, keeps at most 25 conversations, and evicts the oldest.
+- The first `POST /api/sessions` runs `research_session()`; later
+  `POST /api/sessions/<id>/messages` calls `answer_question()` under the conversation
+  lock. The browser receives the complete serialized conversation after each turn.
+- A turn payload carries the rendered answer, the cited papers, the cited claim lines
+  in checker order (`claims`), per-claim verdicts with verified/rejected quotes, and
+  unchecked claims. The frontend renders a claim-level panel from that data instead of
+  re-deriving citation-check state.
+- `ResearchHandler` serves `/`, `/index.html`, and `/static/*` from the packaged
+  `webui/` directory. Static paths are resolved and checked to stay inside that
+  directory. API bodies must be JSON objects of at most 64 KiB; an invalid or oversized
+  `Content-Length` closes the connection so unread body bytes cannot be parsed as the
+  next request.
+- Errors are mapped at the transport boundary: missing credentials → 503, arXiv 403 →
+  503 with block guidance, other request failures / `LLMError` → 502, invalid input →
+  400, unknown session → 404. Unexpected exceptions are logged to stderr and return
+  500 without killing the server.
+- The server binds to `127.0.0.1` by default and has no auth, TLS, or CSRF token. It is
+  a local single-user interface, not a deployment target.
+- `ThreadingHTTPServer` keeps static assets and health checks responsive. A process-wide
+  work lock runs one research pipeline at a time (first question or follow-up), so
+  concurrent browser tabs cannot fire overlapping arXiv/Groq requests. A per-conversation
+  lock separately protects each conversation's turn list.
+
+## 7. Error strategy
 
 | Failure | Behavior |
 |---|---|
@@ -126,7 +172,7 @@ papers, excerpts, the per-chunk retrieval scores, and a history of
 
 User-facing results go to stdout. Progress, warnings, and errors go to stderr.
 
-## 7. Extension points
+## 8. Extension points
 
 - **New paper source:** add an ingestion module returning `Paper` objects, then let
   `gather_papers` accept a source function. Keep deduplication by URL (consider
@@ -138,9 +184,10 @@ User-facing results go to stdout. Progress, warnings, and errors go to stderr.
 - **New evaluation metric:** add a field to `EvalResult` and print it in both the
   per-question line and the summary; add a unit test with a fake log.
 
-## 8. Deliberate non-goals in the current architecture
+## 9. Deliberate non-goals in the current architecture
 
-- No async/concurrency; sequential calls keep rate limiting simple.
+- No async/background job queue; one pipeline runs synchronously per request.
 - No plugin system, dependency injection container, or config framework.
 - No caching of arXiv responses or LLM answers beyond summaries/PDFs/text.
-- No database or ORM; JSON is the contract.
+- No database or ORM; JSON is the on-disk contract, conversations are memory-only.
+- No multi-user auth, hosted deployment, or shared sessions.

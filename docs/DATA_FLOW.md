@@ -1,7 +1,8 @@
 # Data Flow
 
-All flows are synchronous and run in one process. No data leaves the machine except
-arXiv search/PDF requests and Groq chat-completions calls.
+All flows are synchronous and run in one process. The CLI uses the main thread; the
+optional web server handles each request in a worker thread. No data leaves the machine
+except arXiv search/PDF requests and Groq chat-completions calls.
 
 ## 1. Search flow
 
@@ -119,7 +120,36 @@ research_session(question) → (first AnswerTurn, session)
 - `session.history` stores answers after stripping citation markers, capped to the
   last two turns when building the prompt.
 
-## 6. Evaluation flow
+## 6. Web conversation flow
+
+```
+browser GET /                         → static index.html
+browser GET /api/health               → {status, groq_configured, model, sessions}
+browser POST /api/sessions            → WebApp.create_session()
+       {question, full_text, show_evidence}
+     → research_session(question, key, model, ...)      same ask pipeline as §4
+     → SessionStore.create()                            in-memory Conversation
+     → 201 {session: ...}                               full serialized turns
+browser POST /api/sessions/<id>/messages
+       {message, show_evidence}
+     → per-conversation lock
+     → answer_question(session, message, ...)           same follow-up path as §5
+     → append turn; 200 {session, turn}
+browser GET /api/sessions/<id>        → 200 session, or 404 if evicted/expired
+browser DELETE /api/sessions/<id>     → remove from the in-memory store
+```
+
+- The browser stores only the session ID in `sessionStorage`. A page reload re-fetches
+  the conversation; a server restart or 25-session eviction produces 404, and the
+  frontend clears the stale ID.
+- Conversations are never written to `data/`; `full_text` excerpts are still cached as
+  normal under `data/pdfs/` and `data/text/`.
+- Citation numbers are per-turn. The session payload's `papers` list is only the rail;
+  a turn's `cited` list defines its own numbers.
+- Static files are read from `researchos/webui/`; the handler resolves paths and
+  rejects anything outside that directory.
+
+## 7. Evaluation flow
 
 ```
 eval/questions.json (dev) or eval/heldout.json (held-out)
@@ -140,7 +170,7 @@ eval/questions.json (dev) or eval/heldout.json (held-out)
 - Default spacing is 5 s between searches; `--delay 0` is possible but may trigger 429s.
 - Evaluation logs are written to a temporary directory and deleted afterwards.
 
-## 7. Identity and caching
+## 8. Identity and caching
 
 | Artifact | Key | Location |
 |---|---|---|
@@ -152,7 +182,7 @@ eval/questions.json (dev) or eval/heldout.json (held-out)
 
 Because IDs include the version (`2506.22084v1`), a new version is a new cache entry.
 
-## 8. Timing and external limits
+## 9. Timing and external limits
 
 | Operation | Delay / retry |
 |---|---|
@@ -162,7 +192,7 @@ Because IDs include the version (`2506.22084v1`), a new version is a new cache e
 | Groq 429 | 25 s wait, 2 retries |
 | HTTP timeouts | arXiv 10 s; PDF 30 s; Groq 60 s |
 
-## 9. Data volume in prompts
+## 10. Data volume in prompts
 
 - Each source: title, up to 3 authors, abstract, optional up to ~3,000 characters of
   excerpts (3 × 1,000 from up to 5 papers).

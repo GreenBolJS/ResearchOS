@@ -8,13 +8,15 @@ Read this file first, then `docs/context.md`, then `docs/CURRENT_STATUS.md` befo
 
 ## 1. What this repository is
 
-ResearchOS is a **local, command-line Python application**. It searches arXiv,
-downloads and reads papers, summarizes them with an LLM (Groq), and answers
-research questions with citation-checked sources.
+ResearchOS is a **local Python application**. It searches arXiv, downloads and reads
+papers, summarizes them with an LLM (Groq), and answers research questions with
+citation-checked sources.
 
-There is **no web frontend, no HTTP server, no database, and no REST API**.
-Anything describing those is a proposal, not an existing feature. `docs/CURRENT_STATUS.md`
-is the single source of truth for what is implemented.
+It has two interfaces over the same pipeline: a command-line program and an optional
+localhost-only web UI with a small JSON API (`researchos/web.py`, ADR-0008). There is
+**no database, no hosted service, and no authenticated/public API**. Web conversations
+are in memory and are lost on restart. `docs/CURRENT_STATUS.md` is the single source of
+truth for what is implemented.
 
 ## 2. Required reading before you implement
 
@@ -105,9 +107,9 @@ python -m researchos.main --help
   `pyproject.toml`.
 - Runtime settings come from `.env` at the repo root via `researchos/config.py`.
   `GROQ_API_KEY` and `GROQ_MODEL` are required for any LLM feature.
-- Packaging is defined in `pyproject.toml`. An editable install exposes `researchos`
-  and `researchos-eval`; the module invocations above remain supported. There is no
-  CI configuration.
+- Packaging is defined in `pyproject.toml`. An editable install exposes `researchos`,
+  `researchos-eval`, and `researchos-web`; the module invocations above remain
+  supported. There is no CI configuration.
 - Run everything from the repository root.
 
 ## 6. Code conventions in use
@@ -115,7 +117,11 @@ python -m researchos.main --help
 - Standard library first; small pure functions; explicit error types.
 - One module owns each external dependency:
   `groq_client.py` (LLM), `arxiv_client.py` (arXiv), `pdf_text.py` (pypdf),
-  `json_store.py` / `run_store.py` (on-disk formats).
+  `json_store.py` / `run_store.py` (on-disk formats), `web.py` (HTTP transport).
+- The web layer is a thin adapter: it must call `research_session()` /
+  `answer_question()` rather than reimplementing retrieval or citation logic. The
+  frontend is plain HTML/CSS/JS with no build step; do not add `innerHTML` for paper or
+  model text, and keep the server localhost-only and unauthenticated by design.
 - Pure logic (parsing, formatting, citation rules) stays separate from I/O so it
   can be tested without network or disk.
 - Dataclasses for records (`Paper`, `ResearchRun`, `ResearchSession`, `AnswerTurn`).

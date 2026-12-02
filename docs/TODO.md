@@ -25,7 +25,6 @@ the run is recorded.
 | TD-28 | Allow several field queries when a question expects several landmark papers | M | `agents/research_agent.py` | **Code + tests done 2026-12-02** (up to 5 queries, up to 3 `ti:`). Live acceptance: the four multi-expected questions improve on a recorded run. Blocked by arXiv 403. |
 | TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
 | TD-31 | Re-run the full evaluation and the held-out set with the new budgeted metrics | S | `EVALUATION.md` | Pooled recall, recall@k, MRR@k, nDCG@k recorded with model/date; held-out reported separately |
-| TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
 
 ## P3 — Engineering hygiene
 
@@ -36,6 +35,7 @@ the run is recorded.
 | TD-18 | Add lint/format tooling if desired | S | config files | One documented command, green |
 | TD-19 | Type hints/checking for core modules | L | package | `mypy` (or equivalent) clean, if adopted |
 | TD-30 | Remove the legacy `best_passages()` keyword selector once nothing imports it | S | `processing/passages.py`, `tests/test_passages.py`, `API_SPEC.md` | No call sites; its tests removed or repointed |
+| TD-32 | Persist web conversations across server restarts | M | `web.py`, `webui/`, storage module | Sessions survive restart; format and cleanup defined in an ADR |
 
 ## Documentation debt
 
@@ -56,6 +56,22 @@ the run is recorded.
 - The checker is an LLM; code verifies quotes, not claim entailment.
 
 ## Closed
+
+- 2026-12-02: **TD-33 — HTTP handler tests; claim-level web detail.** `test_web.py`
+  now calls `do_GET`/`do_POST`/`do_DELETE` with in-memory streams to cover routing,
+  static MIME types, traversal rejection, malformed/non-object/oversized bodies,
+  invalid `Content-Length`, and the full session lifecycle (33 web tests, 244 total).
+  Invalid or oversized lengths close the connection to prevent request desync. The turn
+  payload now includes cited claim lines, and the browser renders a claim-level panel
+  with verdicts, verified/rejected quotes, and unchecked claims.
+
+- 2026-12-02: **Local web UI + ADR-0008 (TD-21).** Added `researchos/web.py`
+  (`ThreadingHTTPServer`, JSON session API, static serving) and `researchos/webui/`
+  (vanilla HTML/CSS/JS), reusing `research_session()` and `answer_question()`.
+  Conversations are in-memory, bounded to 25, and per-session locked. Added the
+  `researchos-web` console script, packaged the static assets, and added 19 web tests
+  (230 total). Verified the server with curl and Chromium; live answers are still
+  blocked by arXiv 403. New follow-ups: TD-32 (persistence) and TD-33 (handler tests).
 
 - 2026-12-02: **TD-16 — `pyproject.toml`.** Added project metadata, runtime
   dependencies, a `dev` extra for pytest, pytest configuration, and `researchos` /

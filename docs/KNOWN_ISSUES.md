@@ -114,7 +114,7 @@ relevant papers.
 The expected-ID lists are a sample of relevant papers, not an exhaustive qrel set, so
 recall is a lower bound and precision is deliberately not reported. The planner runs at
 temperature 0.2; the same question can emit different landmark titles between runs.
-The dev set has 18 questions and the held-out set has 7, so treat changes as directional.
+The dev set has 18 questions and the held-out set has 8, so treat changes as directional.
 Report the model, date, query list, and all of pooled recall/recall@k/MRR/nDCG.
 
 ## C. CLI and logging quirks
@@ -171,10 +171,29 @@ type checking. Regressions are caught only by `pytest`.
 `requirements.txt` uses `>=` bounds with no lockfile. A future major release of
 `requests`, `pypdf`, or `python-dotenv` could change behavior. No test pins versions.
 
-## E. Unverified items
+## E. Web UI
+
+### KI-29 — The web server is single-user, memory-only, and unauthenticated (medium, by design)
+`researchos/web.py` binds to `127.0.0.1` by default and has no login, TLS, or CSRF
+token. Conversations are held in memory (max 25, oldest evicted) and disappear on
+restart; a conversation ID is bearer-like. Keep it on localhost. Hosted/multi-user use
+requires a new ADR covering auth, isolation, persistence, and cost (TD-32). The HTTP
+handler and browser JS are verified manually; `test_web.py` tests `WebApp` below the
+handler (TD-33).
+
+### KI-30 — Web answers wait for the whole pipeline (low)
+There is no streaming or background job. A first question can spend time on query
+planning, several arXiv searches, optional PDF downloads/extraction, the answer call,
+and the checker before the browser receives anything. The UI shows elapsed seconds but
+cannot cancel the request. A server restart or session eviction returns 404; the
+frontend then clears the stale session and asks the user to start again.
+
+## F. Unverified items
 
 - Live retrieval scoring after query recovery and the five-query planner: blocked by
   the 2026-12-02 arXiv 403. The planner itself was checked live with Groq.
+- A live web question end to end, including a follow-up, citation links, and evidence
+  rendering. The UI and API were checked with fakes and local HTTP requests.
 - Live `--ask --full-text` end to end with the ADR-0006 pipeline.
 - Real-paper PDF extraction quality.
 - Checker accuracy on the expanded cross-domain golden set.

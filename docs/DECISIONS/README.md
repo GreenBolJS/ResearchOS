@@ -7,17 +7,19 @@ understand *why* without chat history. ADRs are append-only: supersede, do not r
 
 | ADR | Title | Status | Date |
 |---|---|---|---|
-| [0001](ADR-0001-cli-first-local-tool.md) | CLI-first, local-only tool | Accepted | 2026-11-30 |
+| [0001](ADR-0001-cli-first-local-tool.md) | CLI-first, local-only tool | Accepted; amended by 0008 | 2026-11-30 |
 | [0002](ADR-0002-json-file-storage.md) | JSON files as the persistence layer | Accepted | 2026-11-30 |
 | [0003](ADR-0003-single-groq-client.md) | One Groq client module for all LLM calls | Accepted | 2026-11-30 |
 | [0004](ADR-0004-quote-verified-citations.md) | Code-verified citation quotes | Accepted | 2026-11-30 |
 | [0005](ADR-0005-follow-up-sessions.md) | Follow-up sessions reuse loaded sources | Accepted | 2026-11-30 |
 | [0006](ADR-0006-hybrid-passage-retrieval.md) | Hybrid BM25 + dense passage retrieval | Accepted | 2026-12-01 |
 | [0007](ADR-0007-generated-query-evaluation.md) | Generated-query evaluation, query recovery, budgeted metrics | Accepted | 2026-12-02 |
+| [0008](ADR-0008-local-web-ui.md) | Local web UI and in-memory conversation API | Accepted | 2026-12-02 |
 
 ADRs 0001–0004 were reconstructed from the existing implementation and history. ADR-0005
-records the follow-up feature, ADR-0006 the hybrid passage pipeline, and ADR-0007 the
-move to generated-query evaluation with query recovery and ranking metrics.
+records the follow-up feature, ADR-0006 the hybrid passage pipeline, ADR-0007 the
+move to generated-query evaluation with query recovery and ranking metrics, and
+ADR-0008 the optional local web UI that reuses the follow-up session code.
 
 ## When to write one
 

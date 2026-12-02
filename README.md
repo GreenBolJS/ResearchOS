@@ -2,7 +2,8 @@
 
 ResearchOS is an autonomous academic research assistant. It searches arXiv, downloads and reads papers, summarizes them with an LLM, and answers research questions with cited sources.
 
-**Status:** early development. Everything runs from the command line.
+**Status:** early development. Runs locally from the command line or an optional
+localhost browser UI.
 
 ## Features
 
@@ -12,6 +13,7 @@ ResearchOS is an autonomous academic research assistant. It searches arXiv, down
 - Summarize papers with an LLM (Groq)
 - Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
 - Ask follow-up questions in the same session with `--follow-up`, reusing the loaded sources
+- Use the same multi-turn conversation in a clean, classic browser UI (`researchos-web`)
 - Read hybrid-ranked passages from the top five papers with `--full-text`
 - Save a JSON record of each `--ask` run with `--log`
 - Measure retrieval and citation quality on a small golden question set
@@ -34,9 +36,9 @@ Requires Python 3.10 or newer and a free Groq API key (console.groq.com) for the
 
        pip install -e ".[dev]"
 
-   This installs the project in editable mode, registers the `researchos` and
-   `researchos-eval` commands, and installs the test dependencies. `requirements.txt`
-   is a one-line alias for the same command.
+   This installs the project in editable mode, registers the `researchos`,
+   `researchos-eval`, and `researchos-web` commands, and installs the test
+   dependencies. `requirements.txt` is a one-line alias for the same command.
 
    `--full-text` uses `sentence-transformers`, so this install pulls in `torch`
    (hundreds of MB) and the first `--full-text` run downloads a ~90 MB model.
@@ -87,6 +89,16 @@ Keep the papers loaded and ask follow-up questions:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --follow-up
 
+Use the browser UI for the same multi-turn conversation:
+
+    python -m researchos.web
+    # or, after an editable install:
+    researchos-web --open
+
+It serves `http://127.0.0.1:8000/` by default. The first question searches arXiv;
+follow-ups reuse the loaded papers. Conversations live in memory and end when the
+server stops. There is no authentication, so keep it on localhost.
+
 Read the top papers' full text as well, and show the verified quotes:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence
@@ -96,11 +108,14 @@ Save a JSON record of the run for debugging:
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence --log
 
 Run `python -m researchos.main --help` for all options. After an editable install,
-`researchos --help` and `researchos-eval --help` are equivalent.
+`researchos --help`, `researchos-eval --help`, and `researchos-web --help` are
+equivalent.
 
 ## Project structure
 
 - `researchos/main.py` - command-line interface
+- `researchos/web.py` - localhost JSON API and static server
+- `researchos/webui/` - vanilla HTML/CSS/JS conversation UI
 - `researchos/config.py` - paths and settings loaded from `.env`
 - `researchos/models.py` - the `Paper` data model
 - `researchos/ingestion/` - arXiv search and PDF downloading
@@ -123,6 +138,7 @@ Run `python -m researchos.main --help` for all options. After an editable instal
 6. With `--show-evidence`, verified quotes are printed under each cited line; quotes the checker supplied but code could not find in the source are printed as `rejected`.
 7. With `--log`, the whole run is saved to `data/runs/` as JSON: search phrases, retrieved papers, full-text excerpts, raw answer, checker reply, parsed judgements, verified and rejected quotes, and final verdicts.
 8. With `--follow-up`, the papers stay loaded. Each follow-up is answered from the same source set, with the last two question/answer turns as context. Each turn is citation-checked and its sources are printed. Press Enter on an empty line (or type `exit`) to leave. Follow-ups do not search arXiv again, so they stay fast and grounded in the original papers.
+9. The browser UI runs the same first-question and follow-up pipeline. It renders citations as links to the cited papers, shows a source rail for the session, and can display verified and rejected quotes. Each answer also has a claim-level citation-check panel: every cited line with its verdict, verified quotations, rejected quotations, and any claim the checker skipped, so weak support is visible without turning evidence lines on. The session ID lives in `sessionStorage`; the server keeps conversations in memory (at most 25) and clears them on restart.
 
 ## Evaluation
 
@@ -155,6 +171,7 @@ The last recorded generated-query baseline (2026-12-01, before the recovery chan
 - A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important. Rejected quotes are shown only with `--show-evidence` and recorded in run logs.
 - Run logs contain full abstracts and excerpts; review them before sharing.
 - Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
+- The browser UI is single-user and localhost-only. It has no login, and conversations are lost when the server restarts or after 25 sessions. Do not expose it to an untrusted network.
 - Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
 - The evaluation sets are small: 18 development questions and 8 held-out questions. Generated-query scores vary with the model and are directional, not statistically meaningful. The expected-ID lists are not exhaustive, so a valid paper outside the list is not counted; precision is deliberately not reported.
 - arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author. Query recovery handles a near-miss title or a zero-result phrase, but a title the model does not know at all can still fall back to plain phrases.

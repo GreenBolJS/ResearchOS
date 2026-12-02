@@ -9,6 +9,26 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ## Unreleased
 
 ### Added
+- Claim-level citation detail in the web UI: `turn_payload` now includes the answer's
+  cited lines in checker order, and the frontend renders a collapsible panel with each
+  claim's verdict and reason, its verified and rejected quotes, and claims the checker
+  skipped. Unchecked claims are no longer invisible in the browser.
+- Handler-level web tests (TD-33): in-process `do_GET`/`do_POST`/`do_DELETE` calls cover
+  API routing, JSON error shapes, static MIME types, path traversal, malformed and
+  oversized bodies, invalid `Content-Length`, and the create/get/follow-up/delete
+  lifecycle. `tests/test_web.py` grows from 19 to 33 tests (244 total).
+- Local web UI and JSON conversation API (`researchos/web.py`, `researchos/webui/`,
+  ADR-0008): stdlib `ThreadingHTTPServer`, localhost binding, static HTML/CSS/JS,
+  health/session/message/delete routes, numbered citation links, per-turn source lists,
+  evidence lines, and a session source rail. The first question calls
+  `research_session()`; follow-ups call `answer_question()` and reuse loaded papers.
+- Bounded in-memory `SessionStore` (25 conversations, oldest evicted) with a
+  per-conversation lock; invalid, evicted, and expired sessions return 404 and the
+  frontend clears its stale `sessionStorage` ID.
+- `researchos-web` console script and packaged `webui/` assets; `python -m
+  researchos.web --host/--port/--open` is supported.
+- `tests/test_web.py` (19 tests): payload serialization, credentials/health, create,
+  follow-up, delete, eviction, error mapping, and static asset packaging.
 - `pyproject.toml` with project metadata, runtime dependencies, a `dev` extra for
   `pytest`, pytest configuration (`testpaths = ["tests"]`), and `researchos` /
   `researchos-eval` console scripts. `requirements.txt` is now a one-line editable
@@ -85,6 +105,13 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- The architecture now has two interfaces over one pipeline: the CLI and a localhost
+  web UI. `ARCHITECTURE.md`, `DATA_FLOW.md`, `API_SPEC.md`, `SECURITY.md`, and
+  `DEPLOYMENT.md` no longer say there is no server. The web surface is explicitly
+  single-user, memory-only, and unauthenticated.
+- `pyproject.toml` now includes package data for `webui/index.html` and
+  `webui/static/*`, and registers `researchos-web`; the wheel was checked to contain
+  those assets.
 - Documentation layout: all project docs except `../AGENTS.md` and `../README.md` now live
   in `docs/` (`CHANGELOG.md`, `CURRENT_STATUS.md`, `HANDOFF.md`,
   `IMPLEMENTATION_PLAN.md`, `TODO.md`, `context.md`). Root `../AGENTS.md` stays at the
@@ -125,7 +152,24 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 - Follow-up run-log semantics are documented as intentional: session-wide
   `queries`/`papers`, turn-specific `cited` and verdicts (ADR-0005). A test locks it.
 
+### Fixed
+- The web handler closes the connection when `Content-Length` is invalid or oversized,
+  so unread body bytes cannot be parsed as a subsequent request.
+
 ### Verified
+- Test suite after the local web UI: **230 passed in 0.17 s**, exit 0, on Python
+  3.14.5 (2026-12-02). `tests/test_web.py` alone: 19 passed.
+- Local web server smoke check on 2026-12-02: `GET /api/health` 200 with
+  `groq_configured: true` and model `openai/gpt-oss-120b`; `/`, `/static/app.css`, and
+  `/static/app.js` 200 with correct MIME types; traversal 404; empty question 400;
+  unknown conversation 404; malformed JSON 400.
+- Frontend checked in Chromium: the empty state and a synthetic multi-turn conversation
+  rendered citations, per-turn sources, evidence-capable answers, the source rail, and
+  the search plan with no console errors. The synthetic conversation patched `fetch`;
+  no live arXiv/Groq answer was completed.
+- Editable reinstall after adding the web script: `pip install -e ".[dev]"` exit 0,
+  `researchos-web --help` exit 0, `pip check` clean. A built wheel includes
+  `researchos/web.py`, `webui/index.html`, and `webui/static/*`.
 - Test suite after generated-query evaluation, recovery, and budgeted metrics: **211
   passed in 0.14 s**, exit 0, on Python 3.14.5 (2026-12-02).
 - Live planner check with Groq on all 18 dev questions (2026-12-02, no arXiv calls):

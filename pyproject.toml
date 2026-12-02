@@ -28,6 +28,7 @@ dev = ["pytest>=8.0"]
 [project.scripts]
 researchos = "researchos.main:main"
 researchos-eval = "researchos.evaluation:main"
+researchos-web = "researchos.web:main"
 
 [project.urls]
 Repository = "https://github.com/GreenBolJS/ResearchOS"
@@ -37,6 +38,9 @@ version = {attr = "researchos.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["researchos*"]
+
+[tool.setuptools.package-data]
+researchos = ["webui/index.html", "webui/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

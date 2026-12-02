@@ -8,7 +8,8 @@ when priorities change; record structural choices as ADRs.
 
 - Ship small, testable milestones; each one should leave the repository green.
 - Prefer improving answer trustworthiness over adding surface area.
-- No new infrastructure (web server, database) until the CLI and evaluation are boring.
+- No hosted infrastructure (auth, database, deployment) until the local tool is boring.
+  Local interfaces stay thin adapters over the same pipeline.
 - Every milestone needs an explicit acceptance check that can be verified locally.
 
 ## Phase 0 — Documentation baseline (complete)
@@ -81,24 +82,29 @@ experiments with recorded numbers, not guarantees.
 | P4.4 | Add lint/format tooling only if the project wants it | P4.2 | One command, documented, green |
 | P4.5 | Pin/record the model used for reported evaluations | — | Evaluation docs state model and date |
 
-## Phase 5 — Product expansion (not started, requires approval)
+## Phase 5 — Product expansion (in progress)
 
-Candidates mentioned in earlier project notes. None is designed or approved:
+The local web UI shipped on 2026-12-02 (ADR-0008): a stdlib `ThreadingHTTPServer`, a
+JSON session API, and a vanilla HTML/CSS/JS frontend that reuses `ResearchSession` and
+`answer_question()`. The empty state and a synthetic multi-turn conversation were
+visually checked in Chromium; live answers remain subject to the arXiv 403.
 
-- Web UI over the existing pipeline.
-- Additional sources (Semantic Scholar, OpenAlex, PubMed).
-- Structured extraction (methods, datasets, results) instead of prose summaries.
-- Local/offline embeddings for passage selection.
+| ID | Work | Depends on | Acceptance |
+|---|---|---|---|
+| P5.1 | Local browser UI for ask + multi-turn follow-ups | Phase 1 | **Done 2026-12-02:** `researchos-web`, in-memory sessions, sources/evidence rendering, tests, manual static/API check |
+| P5.2 | Persist conversations across server restarts | P5.1 | Conversation survives restart; storage format and cleanup defined in an ADR |
+| P5.3 | Additional paper sources (Semantic Scholar, OpenAlex, PubMed) | Phase 2 | New ingestion module returns `Paper`; dedupe handles non-arXiv IDs; ADR |
+| P5.4 | Structured extraction (methods, datasets, results) instead of prose summaries | Phase 3 | Schema, tests, and recorded quality check |
+| P5.5 | Hosted/multi-user deployment | P5.1, P5.2 | Auth, TLS, isolation, secret management, cost controls, and a deployment ADR |
 
-Each requires an ADR covering hosting, storage, secrets, cost, and backward
-compatibility before implementation.
+Do not implement P5.5 by exposing the current server: it has no authentication.
 
 ## Dependency summary
 
 ```
 Phase 0 (done) ── Phase 1 ── Phase 2 ── Phase 3
                       └────── Phase 4 (partly independent)
-Phase 5: blocked on explicit approval and an ADR
+                      └────── Phase 5 (web UI done; persistence/hosting open)
 ```
 
 ## How to update this plan

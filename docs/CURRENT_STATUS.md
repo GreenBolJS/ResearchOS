@@ -8,14 +8,23 @@ see `IMPLEMENTATION_PLAN.md`.
 
 ## 1. Summary
 
-ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
+ResearchOS is a working local Python application for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
-golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
+golden-set evaluation. It has a CLI and an optional localhost-only web UI. There is no
+database, hosted service, or deployed HTTP API; web conversations are in memory.
 
-- Test suite: **211 passed** (`python -m pytest -q`, exit 0), up from 195.
+- Test suite: **244 passed** (`python -m pytest -q`, exit 0), up from 230.
+- The optional web UI (ADR-0008) is `researchos/web.py` plus `researchos/webui/`:
+  a stdlib `ThreadingHTTPServer`, a JSON session API, and a vanilla HTML/CSS/JS
+  frontend. It reuses `research_session()` and `answer_question()`, so multi-turn
+  behavior, citations, and evidence checks match `--ask` / `--follow-up`. Each answer
+  has a collapsible claim-level citation panel with per-claim verdicts, verified and
+  rejected quotes, and claims the checker skipped. `researchos-web` is the console
+  script; `python -m researchos.web` also works.
 - Packaging is defined in `pyproject.toml`. `pip install -e ".[dev]"` installs the
   package, its runtime dependencies, the pytest extra, and the `researchos` /
-  `researchos-eval` console scripts; `python -m` invocation is unchanged.
+  `researchos-eval` / `researchos-web` console scripts; `python -m` invocation is
+  unchanged.
 - The evaluation now scores the path `--ask` actually runs: **LLM-generated queries are
   the default**. The shipped `eval/questions.json` no longer stores human-tuned queries,
   and the planner prompt no longer names evaluation papers (ADR-0007).
@@ -68,6 +77,12 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 | Run logging with model/version/passage-score provenance | `storage/run_store.py` | tests + live run |
 | Save/load search results as JSON | `storage/json_store.py` | `tests/test_json_store.py` |
 | CLI flags, output, exit codes | `main.py` | `tests/test_main.py` |
+| Local web UI: first question + follow-ups | `web.py`, `webui/` | `tests/test_web.py` + browser check |
+| JSON session API with error/credential mapping | `web.py` | `tests/test_web.py` |
+| Claim-level citation detail and unchecked claims in the web UI | `web.py`, `webui/` | `tests/test_web.py` + synthetic browser check |
+| HTTP handler routing, static serving, body limits | `web.py` | `tests/test_web.py` (in-process harness) |
+| Bounded in-memory sessions, per-conversation lock | `web.py` | `tests/test_web.py` |
+| Packaged static assets and `researchos-web` script | `webui/`, `pyproject.toml` | `tests/test_web.py` + wheel/install check |
 | Generated-query evaluation as the default path | `evaluation.py` | `tests/test_evaluation.py` |
 | Pooled recall plus recall@k/MRR@k/nDCG@k | `evaluation.py` | `tests/test_evaluation.py` |
 | `--fixed-queries` offline diagnostic only | `evaluation.py` | `tests/test_evaluation.py` |
@@ -84,8 +99,31 @@ golden-set evaluation. There is no frontend, backend service, database, or HTTP 
 venv/bin/python -m pytest -q
 ```
 
-Result: **211 passed in 0.14 s**, exit 0. Inventory: 211 `test_` functions in 15 files.
-The suite is offline; it never calls arXiv or Groq and never downloads embedding weights.
+Result: **244 passed in 0.23 s**, exit 0. Inventory: 241 `test_` functions in 16 files
+(three parametrized cases add three collected tests). The suite is offline; it never
+calls arXiv or Groq and never downloads embedding weights.
+
+### Web UI check (2026-12-02)
+
+`venv/bin/python -m researchos.web --port 8765` was started and checked with curl and
+Chromium:
+
+| Check | Result |
+|---|---|
+| `GET /api/health` | 200, `groq_configured: true`, model `openai/gpt-oss-120b` |
+| `GET /` | 200 `text/html` |
+| `GET /static/app.css`, `/static/app.js` | 200 with correct MIME types |
+| Path traversal request | 404, no file served |
+| Empty question `POST /api/sessions` | 400 with a readable error |
+| Unknown conversation follow-up | 404 |
+| Malformed JSON body | 400 |
+| Empty state in Chromium | rendered; no console errors |
+| Synthetic conversation in Chromium | citations, per-turn sources, source rail, and search plan rendered; no console errors |
+| Claim-level panel (synthetic state in Chromium) | 1 panel, 2 verdict badges, 3 quotes (1 rejected), and unchecked-claim fallback rendered; no JS errors |
+
+The synthetic checks inject a conversation object into page state (or patch `fetch`) so
+the frontend runs without live arXiv or Groq calls. No live web question was completed
+because `export.arxiv.org` returns HTTP 403.
 
 ### LLM planner check (Groq reachable, arXiv not)
 
@@ -136,6 +174,8 @@ yet; the next live run will record them.
 
 | Item | State |
 |---|---|
+| Live web question end to end | UI/API verified with fakes and HTTP checks; no live answer because arXiv API is blocked. |
+| Web conversation persistence | Not implemented; sessions are in-memory and bounded to 25. |
 | Live generated-query score after recovery and multi-title planning | Implemented and unit-tested; **blocked by arXiv 403**. TD-27/TD-28 stay open until a live run is recorded. |
 | Held-out score | 8 questions loaded and disjointness-tested; never run live. |
 | `--answers` under generated-query default | Unit-tested; last live answer baselines used the older default. |
@@ -147,9 +187,10 @@ yet; the next live run will record them.
 
 ## 5. Not implemented
 
-- Web/desktop UI, server, REST API.
-- Database, ORM, migrations (JSON files only).
-- User accounts, auth, multi-user support.
+- Hosted/deployed service, multi-user access, authentication, or authorization.
+- Web conversation persistence across restarts; sessions are memory-only.
+- Desktop app, background jobs, streaming responses, or cancellation.
+- Database, ORM, migrations (JSON files plus in-memory sessions only).
 - Additional paper sources (Semantic Scholar, OpenAlex, PubMed).
 - CI, linters, type checking.
 - License decision (`../README.md` says "To be decided").
@@ -159,11 +200,15 @@ yet; the next live run will record them.
 
 | Check | Command | Result |
 |---|---|---|
-| Full test suite | `venv/bin/python -m pytest -q` | 211 passed, exit 0 (2026-12-02) |
+| Full test suite | `venv/bin/python -m pytest -q` | 244 passed, exit 0 (2026-12-02) |
+| Web tests | `venv/bin/python -m pytest tests/test_web.py -q` | 33 passed, exit 0 (2026-12-02) |
+| Frontend JS syntax | `node --check researchos/webui/static/app.js` | exit 0 (2026-12-02) |
+| Web server smoke | `python -m researchos.web --port 8765` + curl | health/static 200, bad input 400/404 (2026-12-02) |
 | Editable install | `venv/bin/python -m pip install -e ".[dev]" --no-build-isolation` | exit 0; version 0.1.0 (2026-12-02) |
 | Requirements alias | `venv/bin/python -m pip install -r requirements.txt --no-build-isolation` | exit 0 (2026-12-02) |
-| Console scripts | `venv/bin/researchos --help`, `venv/bin/researchos-eval --help` | both exit 0 (2026-12-02) |
-| Test inventory | `grep -c '^def test_' tests/*.py` | 211 functions in 15 files |
+| Console scripts | `researchos --help`, `researchos-eval --help`, `researchos-web --help` | all exit 0 (2026-12-02) |
+| Wheel contents | `pip wheel .` then `unzip -l` | wheel includes `web.py`, `webui/index.html`, and `webui/static/*` (2026-12-02) |
+| Test inventory | `grep -c '^def test_' tests/*.py` | 229 functions in 16 files; 230 collected |
 | Live planner | `generate_queries` on 18 questions via Groq | exit 0, 4–5 queries each |
 | arXiv API | `curl .../api/query` | 403 (blocked, 2026-12-02) |
 | Live follow-up | two-turn `--ask ... --follow-up --log` | exit 0, fields confirmed (2026-12-01) |
@@ -195,8 +240,19 @@ Not run: live generated-query retrieval on 2026-12-02, held-out evaluation,
    but nothing runs the suite automatically.
 9. **Hybrid retrieval cost**: top 5 papers can add ~15,000 characters to the answer
    prompt; `--full-text` imports `torch` and downloads a ~90 MB model on first use.
+10. **The web server has no auth** and must stay on localhost. Conversations are
+    memory-only, capped at 25, and lost on restart. Handler routing, static serving, and
+    body limits now have in-process tests, but browser JavaScript still has no unit
+    tests and is verified by synthetic browser checks only.
+11. **Live web answers are unverified** because the first question still needs arXiv,
+    which returns 403 from this network.
 
 ## 8. Recommended next milestone
+
+The web UI milestone is complete for the current scope: it reuses the CLI pipeline,
+renders claim-level citation details, and has both API and HTTP-handler tests, with
+synthetic browser checks. TD-33 is closed. Do not add persistence or hosting until
+the live retrieval path can be measured again.
 
 When `export.arxiv.org` accepts requests again:
 
@@ -208,4 +264,5 @@ venv/bin/python -m researchos.evaluation --file eval/heldout.json --delay 5
 Record pooled recall, recall@k, MRR@k, nDCG@k, the per-question query lists, model, and
 date in `EVALUATION.md`; then close TD-27/TD-28 only if the multi-paper and
 near-miss questions improved. Do not tune on `eval/heldout.json`. After that, TD-25
-(live `--ask --full-text` and `--summarize`) is the remaining P1 gap.
+(live `--ask --full-text` and `--summarize`) is the remaining P1 gap. A live web
+question should be included in that check.

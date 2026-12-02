@@ -148,6 +148,12 @@ fields above. `Judgement.quotes` maps source number → quote; `Result.evidence`
 tuple of `(source number, verified quote)` and `Result.rejected` is a tuple of
 `(source number, quote that failed verification)`.
 
+Web conversations are also in-memory only: `Conversation` holds a `ResearchSession`,
+its `AnswerTurn`s, the `full_text` choice, and a lock, inside a bounded
+`SessionStore` (25, oldest evicted). Nothing is written to `data/`, and the web layer
+does not write run logs. The JSON shape sent to the browser (session, turn, verdicts,
+evidence) is an API contract documented in `API_SPEC.md` §2, not a file format.
+
 ## 8. Compatibility rules
 
 - Never change the meaning of an existing run-log field; add new fields instead.

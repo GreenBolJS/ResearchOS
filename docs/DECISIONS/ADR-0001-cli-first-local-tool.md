@@ -1,8 +1,13 @@
 # ADR-0001: CLI-first, local-only tool
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0008 (local web UI, 2026-12-02)
 - Date: 2026-11-30
 - Deciders: project owner
+
+> The CLI-first, single-user, local-only principles still hold. ADR-0008 adds an
+> optional localhost web UI and JSON API; it does not add hosting, auth, or a database.
+> The statement "there is no HTTP server, web UI" below records the original decision,
+> not the current state.
 
 ## Context
 

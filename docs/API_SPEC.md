@@ -1,16 +1,17 @@
 # Interface Specification
 
-## 0. No HTTP API
+## 0. Public interfaces
 
-ResearchOS exposes **no REST/GraphQL/HTTP API**, no server, and no SDK. The public
-interfaces are:
+ResearchOS exposes three interfaces:
 
 1. the command-line program `python -m researchos.main`, or `researchos` after an
    editable install;
 2. the evaluation command `python -m researchos.evaluation`, or `researchos-eval`;
-3. importable Python functions listed in section 5 (used by the CLI and tests).
+3. a **localhost-only** browser UI and JSON API, `python -m researchos.web` or
+   `researchos-web` (section 2).
 
-Any HTTP interface is a proposal only (see `IMPLEMENTATION_PLAN.md`, Phase 5).
+There is no hosted service, SDK, or public/deployed API. Importable Python functions
+listed in section 6 are used by the CLI, the web server, and tests.
 
 ## 1. CLI invocation
 
@@ -82,7 +83,103 @@ python -m researchos.main --ask "What approaches reduce over-smoothing in GNNs?"
 python -m researchos.main --ask "What approaches reduce over-smoothing in GNNs?" --follow-up
 ```
 
-## 2. Evaluation CLI
+## 2. Local web UI and JSON API
+
+```bash
+python -m researchos.web [--host 127.0.0.1] [--port 8000] [--open]
+researchos-web --port 8000
+```
+
+The server is single-user, in-memory, and binds to `127.0.0.1` by default. It has no
+authentication and must not be exposed to an untrusted network. The frontend is plain
+HTML/CSS/JS served from `researchos/webui/`; requests are JSON except for static files.
+
+### Routes
+
+| Method | Path | Body | Success response |
+|---|---|---|---|
+| `GET` | `/api/health` | — | `{status, groq_configured, model, sessions}` |
+| `POST` | `/api/sessions` | `{question, full_text?, show_evidence?}` | `201 {session}` |
+| `GET` | `/api/sessions/<id>` | — | `200 {session}` |
+| `POST` | `/api/sessions/<id>/messages` | `{message, show_evidence?}` | `200 {session, turn}` |
+| `DELETE` | `/api/sessions/<id>` | — | `200 {deleted: true}` |
+| `GET` | `/`, `/index.html` | — | frontend HTML |
+| `GET` | `/static/<file>` | — | CSS, JS, or SVG asset |
+
+- `POST /api/sessions` runs the same first-question pipeline as `--ask`: query planning,
+  arXiv retrieval, optional full text, answer synthesis, and citation checking.
+- Follow-up messages reuse the papers loaded by the first question. They never search
+  arXiv again, matching `--follow-up` behavior.
+- `full_text` applies only when the session is created. `show_evidence` may change per
+  turn and adds verified/rejected quote lines to the rendered answer.
+- Unknown sessions return `404`. The browser clears a stale identifier so the user can
+  start a new conversation after a server restart or session eviction.
+- Request bodies are limited to 64 KiB. Invalid JSON or a non-object body returns
+  `400`.
+
+### Session payload
+
+```json
+{
+  "id": "opaque-id",
+  "question": "first question",
+  "queries": ["generated query"],
+  "papers": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
+  "paper_count": 1,
+  "full_text": false,
+  "created_at": "2026-12-02T12:00:00+00:00",
+  "turn_count": 1,
+  "turns": [
+    {
+      "question": "first question",
+      "answer": "rendered answer with [1] citations",
+      "raw_answer": "answer before verdict/evidence annotation",
+      "claims": ["cited line 1 [1]", "cited line 2 [2]"],
+      "cited": [{"title": "...", "authors": ["..."], "abstract": "...", "url": "..."}],
+      "verdict_summary": "Citation check: ...",
+      "verdicts": {
+        "1": {
+          "verdict": "SUPPORTED",
+          "reason": "...",
+          "evidence": [{"source": 1, "quote": "..."}],
+          "rejected": []
+        }
+      },
+      "unchecked_claims": [{"number": 2, "claim": "..."}]
+    }
+  ]
+}
+```
+
+`cited` and verdicts are turn-specific; `papers` and `queries` are session-wide.
+Citation numbers in `answer` refer to `cited` for that turn, not the session rail.
+
+`claims` lists the cited lines of `raw_answer` in checker order, so `verdicts["1"]`
+describes `claims[0]`; the raw answer is used because verdict notes are appended to
+`answer`. `unchecked_claims` keeps the text of claims the checker skipped. The frontend
+renders both as a collapsible per-turn citation-check panel.
+
+### Error responses
+
+| Status | Meaning |
+|---|---|
+| `400` | Empty question/message, invalid JSON, oversized body, or invalid input |
+| `404` | Unknown conversation or API path |
+| `502` | arXiv/Groq transport failure, or an `LLMError` |
+| `503` | Missing Groq credentials, or arXiv HTTP 403 block |
+| `500` | Unexpected server error, logged to stderr |
+
+Errors use `{"error": "human-readable message"}`. The same arXiv 403 guidance as the
+CLI applies; the server does not retry or bypass the block.
+
+### Session lifecycle
+
+Conversations are held in memory in a bounded store of 25, evicted oldest first. There
+is no disk persistence, sharing, or reconnect after a server restart. Follow-ups to the
+same conversation are serialized with a per-conversation lock; different conversations
+may answer concurrently in separate threads.
+
+## 3. Evaluation CLI
 
 ```bash
 python -m researchos.evaluation [options]
@@ -108,7 +205,7 @@ Generated queries are the default because they are the path `--ask` uses. Creden
 are therefore required unless `--fixed-queries` is used with a file that stores a query
 list for every selected question.
 
-## 3. Environment contract
+## 4. Environment contract
 
 | Variable | Required for | Notes |
 |---|---|---|
@@ -119,12 +216,12 @@ A missing value produces exit 1 with a message naming both variables when the se
 mode needs the LLM. The explicit `--fixed-queries` diagnostic does not read either
 variable.
 
-## 4. On-disk interface
+## 5. On-disk interface
 
 File formats are part of the contract; see `DATABASE_SCHEMA.md`. In particular,
 `load_papers()` accepts only the exact `Paper` keys.
 
-## 5. Python API
+## 6. Python API
 
 Stable enough for tests and internal reuse; signatures are contracts. Preserve
 backward compatibility unless an ADR says otherwise.
@@ -213,7 +310,7 @@ field value is kept as one exact phrase, so a complete title keeps its stopwords
 (`ti:"retrieval-augmented generation for knowledge-intensive nlp tasks"`); hyphenated
 values also try the unhyphenated spelling.
 
-## 6. Versioning
+## 7. Versioning
 
 There are no released versions or tags. CLI flags, exit codes, JSON field names, and
 the signatures above should be treated as the compatibility surface.

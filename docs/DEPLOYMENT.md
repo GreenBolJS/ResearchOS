@@ -1,10 +1,14 @@
 # Deployment and Operation
 
-## 1. There is no deployment target
+## 1. Local installation, not hosted deployment
 
-ResearchOS is not a service. It has no Dockerfile, no server entry point, no
-platform configuration, and no CI/CD. "Deployment" means installing it locally in a
-virtual environment and running the CLI. Do not describe it as deployed or hosted.
+ResearchOS runs locally. It has a command-line interface and an optional
+localhost-only web UI, both backed by the same pipeline. It has no Dockerfile, no
+hosted server configuration, and no CI/CD. "Deployment" means installing it in a virtual
+environment and running a local command. Do not describe it as deployed or hosted.
+
+The web server is a single-user convenience, not a service: conversations are in
+memory, there is no authentication, and it binds to `127.0.0.1` by default.
 
 ## 2. Requirements
 
@@ -52,6 +56,17 @@ python -m researchos.evaluation --limit 3
 researchos-eval --limit 3
 ```
 
+Start the local browser UI:
+
+```bash
+python -m researchos.web
+researchos-web --port 8000 --open
+```
+
+It serves `http://127.0.0.1:8000/` by default. Use `--host` only on a trusted machine;
+there is no authentication. Stop it with Ctrl-C. Conversations and their loaded papers
+live in memory and are lost on restart (or after the 25-session bound evicts them).
+
 Data directories are created on demand. Paths are anchored to the repository root in
 `researchos/config.py`, so data does not depend on the current working directory, but
 the package must be importable.
@@ -74,6 +89,12 @@ If `Paper` or run-log fields change, follow the compatibility rules in
 - Searches and PDF downloads are rate-limited by polite delays; do not remove them.
 - Groq free-tier token limits cause 429s; the client waits 25 s and retries twice.
 - A full 18-question evaluation takes several minutes at the default 5 s spacing.
+- The web UI answers one request per worker thread. Two follow-ups to the same
+  conversation are serialized; different conversations can run concurrently and can
+  therefore hit Groq/arXiv limits at the same time.
+- A first question can take a while (query planning, several arXiv searches, optional
+  full-text downloads, answer, and checker). Keep the browser tab open; there is no
+  background job or notification when it finishes.
 - Long runs print progress to stderr, so redirect stdout for clean answer capture:
 
   ```bash
@@ -99,7 +120,8 @@ cleanup. Back up `data/runs/` if runs matter; do not back up `.env` into a repos
 
 ## 9. Future hosting (not implemented)
 
-A web UI, hosted API, or scheduled service would require a new architecture: a server,
-authentication, a database, secret management, and cost controls. That is a Phase 5
-proposal requiring an ADR. Nothing in the current code is designed for multi-user or
+The local web UI is not a hosted service. Making it reachable by other people would
+require authentication, TLS, CSRF/proxy protections, durable conversation storage,
+secret management, per-user isolation, and cost controls. That is a future architecture
+change requiring an ADR. Nothing in the current code is designed for multi-user or
 untrusted deployment.
