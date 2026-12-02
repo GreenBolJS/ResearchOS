@@ -37,7 +37,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | Concern | Choice | Notes |
 |---|---|---|
 | Language | Python 3.10+ | Audited on 3.14.5 |
-| Interface | `argparse` CLI | `python -m researchos.main` |
+| Interface | `argparse` CLI | `researchos`, `researchos-eval`, and `python -m` |
 | Paper source | arXiv Atom API | `requests`, XML parsed with `xml.etree` |
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
@@ -45,9 +45,10 @@ Non-goals (not implemented, not currently planned as part of the core):
 | Tests | `pytest` | 211 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
-Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`,
-`rank-bm25`, `sentence-transformers` (the last pulls `torch` and downloads
-`all-MiniLM-L6-v2` on first use; retrieval degrades to BM25 if it is unavailable).
+Dependencies (`pyproject.toml`): `python-dotenv`, `requests`, `pypdf`, `rank-bm25`,
+`sentence-transformers`; `pytest` is the `dev` extra. The last runtime dependency pulls
+in `torch` and downloads `all-MiniLM-L6-v2` on first use; retrieval degrades to BM25 if
+it is unavailable. `requirements.txt` is a one-line editable-install alias.
 
 ## 4. What the user sees
 
@@ -137,7 +138,7 @@ Use `.env.example` as the template. Never commit `.env`.
 
 The project is early-stage but functional: search, download, extract, summarize,
 ask, follow-ups, logs, and evaluation all exist and are tested. It is a single-user,
-local tool. There is no packaging, CI, linting, or license decision yet.
+local tool. There is no CI, linting, or license decision yet.
 
 The documentation assumes a technically competent reader who has never seen this
 repository and has no access to prior chat history.

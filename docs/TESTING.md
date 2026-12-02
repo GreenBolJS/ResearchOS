@@ -5,11 +5,12 @@
 ```bash
 cd <repo root>
 source venv/bin/activate
+pip install -e ".[dev]"
 python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**211 passed in 0.14 s**, exit 0, on Python 3.14.5 (2026-12-02).
+**211 passed**, exit 0, on Python 3.14.5 (2026-12-02).
 
 Useful variants:
 

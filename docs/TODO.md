@@ -32,7 +32,6 @@ the run is recorded.
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
 | TD-15 | Choose a license | S | `LICENSE`, `../README.md` | License file exists; README updated |
-| TD-16 | Add `pyproject.toml` (metadata + pytest config) | M | new file | Editable install works; `python -m` unchanged |
 | TD-17 | Add CI running `pytest` | S | `.github/workflows/` | Green on PR |
 | TD-18 | Add lint/format tooling if desired | S | config files | One documented command, green |
 | TD-19 | Type hints/checking for core modules | L | package | `mypy` (or equivalent) clean, if adopted |
@@ -58,6 +57,10 @@ the run is recorded.
 
 ## Closed
 
+- 2026-12-02: **TD-16 — `pyproject.toml`.** Added project metadata, runtime
+  dependencies, a `dev` extra for pytest, pytest configuration, and `researchos` /
+  `researchos-eval` console scripts. `requirements.txt` is now `-e .[dev]`. Verified
+  with an editable install and both script help commands; module invocation unchanged.
 - 2026-12-02: **ADR-0007 — generated-query evaluation.** The shipped golden set no
   longer stores tuned queries, and the planner prompt no longer names evaluation papers,
   so the default score measures the path `--ask` runs. Added 8-question held-out set,

@@ -24,7 +24,7 @@ git clone <repository-url>
 cd ResearchOS
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 cp .env.example .env
 ```
 
@@ -40,14 +40,16 @@ a `[TEMPLATE]` comment line that `python-dotenv` ignores.
 
 ## 4. Run
 
-Always invoke modules from the repository root (or install the package first; there
-is no packaging metadata yet):
+Always invoke modules from the repository root, or use the console scripts installed by
+`pip install -e ".[dev]"`:
 
 ```bash
 python -m researchos.main --help
-python -m researchos.main "graph neural networks" --max-results 5
-python -m researchos.main --ask "What reduces over-smoothing in GNNs?" --show-evidence
+researchos --help
+researchos "graph neural networks" --max-results 5
+researchos --ask "What reduces over-smoothing in GNNs?" --show-evidence
 python -m researchos.evaluation --limit 3
+researchos-eval --limit 3
 ```
 
 Data directories are created on demand. Paths are anchored to the repository root in
@@ -59,7 +61,7 @@ the package must be importable.
 ```bash
 git pull
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 python -m pytest
 ```
 
@@ -86,7 +88,7 @@ cleanup. Back up `data/runs/` if runs matter; do not back up `.env` into a repos
 
 ## 8. Reproducibility caveats
 
-- `requirements.txt` uses minimum versions and there is no lockfile. `--full-text`
+- `pyproject.toml` uses minimum versions and there is no lockfile. `--full-text`
   additionally depends on `torch` (via `sentence-transformers`) and downloads the
   `all-MiniLM-L6-v2` weights on first use; offline runs fall back to BM25.
 - `GROQ_MODEL` is a free-text string; answers and generated queries vary by model.

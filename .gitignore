@@ -1,9 +1,12 @@
 # Virtual environment
 venv/
 
-# Python cache files
+# Python build and cache files
 __pycache__/
 *.pyc
+*.egg-info/
+build/
+dist/
 
 # Secrets and local settings
 .env

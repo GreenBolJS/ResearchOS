@@ -79,9 +79,10 @@ and no retention policy.
 
 ## 7. Dependencies
 
-`requests`, `pypdf`, `python-dotenv`, `pytest` with `>=` minimums and no lockfile.
-There is no automated vulnerability scanning or dependency pinning. If this becomes a
-shared tool, add a lockfile and a scanning step (see `TODO.md`).
+`requests`, `pypdf`, `python-dotenv`, `rank-bm25`, and `sentence-transformers` with
+`>=` minimums and no lockfile; `pytest` is a `dev` extra. Dependencies are declared in
+`pyproject.toml`. There is no automated vulnerability scanning or dependency pinning.
+If this becomes a shared tool, add a lockfile and a scanning step (see `TODO.md`).
 
 ## 8. Security checklist for changes
 

@@ -5,12 +5,19 @@ for the broad picture and `TODO.md` for remaining work.
 
 ## 1. Current objective
 
-Stop the retrieval evaluation from being doped by human-tuned queries, score the
-LLM-generated query path that `--ask` actually runs, then apply genuine retrieval
-improvements and re-measure. No hardcoded or per-question query lists.
+Add `pyproject.toml` packaging (TD-16) so the project can be installed editable and
+exposes `researchos` / `researchos-eval`, without changing the existing `python -m`
+invocation. The earlier retrieval-evaluation work remains blocked by the arXiv API 403;
+no new retrieval score exists.
 
 ## 2. Work completed
 
+- **Packaging (TD-16, 2026-12-02).** Added `pyproject.toml` with setuptools metadata,
+  runtime dependencies, a `dev` extra for pytest, `testpaths = ["tests"]`, and
+  `researchos` / `researchos-eval` console scripts. `requirements.txt` is now
+  `-e .[dev]`. Verified an editable install, the requirements alias, both console
+  scripts, both `python -m` entry points, and the full test suite. The version stays in
+  `researchos.__version__` and is read dynamically.
 - **Removed the tuning leak (ADR-0007).** `researchos/evaluation.py` used to read
   `queries` from `eval/questions.json` by default. Those 18 query lists had been tuned
   against the expected papers. Generated queries are now the default;
@@ -57,6 +64,10 @@ improvements and re-measure. No hardcoded or per-question query lists.
 
 ## 3. Files modified in this session
 
+- `pyproject.toml` — new; project metadata, dependencies, dev extra, scripts, pytest
+  config, dynamic version.
+- `requirements.txt` — now `-e .[dev]`.
+- `.gitignore` — ignores `*.egg-info/`, `build/`, and `dist/`.
 - `researchos/evaluation.py` — generated-query default, `--fixed-queries`,
   `--top-k`, `Ranking`/`measure_ranking`, budgeted output, credential rules.
 - `researchos/agents/research_agent.py` — `MAX_QUERIES=5`, planner prompt,
@@ -80,11 +91,14 @@ improvements and re-measure. No hardcoded or per-question query lists.
 
 The ADR-0006 hybrid retrieval work was committed at `bdb9058`. The ADR-0007
 generated-query evaluation work was committed at `1233512` and pushed to
-`origin/main`. The documentation reorganization into `docs/` is **uncommitted** in
-the working tree. Nothing else was pushed.
+`origin/main`. The documentation reorganization was committed at `ec6ea31` and pushed.
+The `pyproject.toml` packaging change is **uncommitted** in the working tree.
 
 ## 4. Current implementation state
 
+- The package is installable with `pip install -e ".[dev]"`; `researchos` and
+  `researchos-eval` work, and `python -m researchos.main` / `python -m
+  researchos.evaluation` still work. `requirements.txt` delegates to the same install.
 - `--ask` and `--answers` were already using generated queries; now retrieval-only
   evaluation does too. The default evaluation is honest relative to the product path.
 - Query recovery and multi-title planning are implemented and unit-tested. They have
@@ -135,7 +149,11 @@ these changes. No retrieval score exists for 2026-12-02.
 
 | Command | Result |
 |---|---|
-| `venv/bin/python -m pytest -q` | **211 passed in 0.14 s**, exit 0 (run several times after the edits) |
+| `venv/bin/python -m pytest -q` | **211 passed**, exit 0 (2026-12-02) |
+| `venv/bin/python -m pip install -e ".[dev]" --no-build-isolation` | exit 0, `researchos 0.1.0` (2026-12-02) |
+| `venv/bin/python -m pip install -r requirements.txt --no-build-isolation` | exit 0 (2026-12-02) |
+| `venv/bin/researchos --help` / `venv/bin/researchos-eval --help` | both exit 0 (2026-12-02) |
+| `venv/bin/python -m researchos.main --help` / `-m researchos.evaluation --help` | both exit 0 (2026-12-02) |
 | `grep -c '^def test_' tests/*.py` | 211 test functions in 15 files |
 
 The suite is offline: no network, no API key, and no embedding-model download.
@@ -189,6 +207,11 @@ The suite is offline: no network, no API key, and no embedding-model download.
 
 ## 10. Important decisions
 
+- Packaging uses `pyproject.toml` (setuptools backend); `requirements.txt` is only an
+  editable-install alias. The version remains `researchos.__version__` (dynamic metadata)
+  so run logs and package metadata cannot drift.
+- Console scripts are additive: `python -m researchos.main` and `python -m
+  researchos.evaluation` remain the documented module entry points.
 - The evaluation headline must be the product path. Fixed queries are a diagnostic, not
   a score. See ADR-0007.
 - No evaluation topic may appear in the planner prompt or in shipped question files as a

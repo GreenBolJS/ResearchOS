@@ -163,9 +163,9 @@ current or agents will trust outdated facts.
 ### KI-23 — No license (process)
 `../README.md` says "To be decided". Until a license exists, reuse rights are unclear.
 
-### KI-24 — No packaging, CI, lint, or type checks (process)
-There is no `pyproject.toml`, workflow, linter config, or type checking. Regressions
-are caught only by `pytest`.
+### KI-24 — No CI, lint, or type checks (process)
+The package has `pyproject.toml` metadata, but there is no workflow, linter config, or
+type checking. Regressions are caught only by `pytest`.
 
 ### KI-25 — Unpinned dependency minimums (low risk)
 `requirements.txt` uses `>=` bounds with no lockfile. A future major release of

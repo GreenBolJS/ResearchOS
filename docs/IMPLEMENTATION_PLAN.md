@@ -71,12 +71,12 @@ experiments with recorded numbers, not guarantees.
 
 **Constraint:** the checker is an LLM; improvements must be measured, not asserted.
 
-## Phase 4 — Engineering hygiene (planned)
+## Phase 4 — Engineering hygiene (in progress)
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
 | P4.1 | Choose and add a license | — | `LICENSE` file; README updated |
-| P4.2 | Add `pyproject.toml` with project metadata and pytest config | Phase 1 | `pip install -e .` works; module invocation unchanged |
+| P4.2 | Add `pyproject.toml` with project metadata and pytest config | Phase 1 | **Done 2026-12-02:** metadata, runtime deps, `dev` extra, pytest config, and console scripts added; editable install verified; `python -m` unchanged. |
 | P4.3 | Add CI (install, `pytest`) on the default branch | P4.2 | CI runs green on a pull request |
 | P4.4 | Add lint/format tooling only if the project wants it | P4.2 | One command, documented, green |
 | P4.5 | Pin/record the model used for reported evaluations | — | Evaluation docs state model and date |

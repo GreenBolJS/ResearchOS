@@ -63,8 +63,9 @@ and code disagree, trust the code and fix the documentation in the same change.
 ### Additional local rules
 
 - Do **not** commit `.env`, API keys, tokens, or run logs containing paper text.
-- Do **not** add dependencies casually. `requirements.txt` is intentionally tiny.
-  A new dependency needs a clear justification (and preferably an ADR).
+- Do **not** add dependencies casually. `pyproject.toml` is the dependency source of
+  truth and stays intentionally small; `requirements.txt` is only a one-line editable
+  install alias. A new dependency needs a clear justification (and preferably an ADR).
 - Do **not** make tests perform real HTTP calls. Use `monkeypatch`, fixtures, and
   in-memory PDFs, following the existing tests.
 - Respect arXiv rate limits: keep existing delays (3 s between agent searches,
@@ -92,18 +93,22 @@ A change is done only when all of the following are true:
 cd <repo root>
 python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 cp .env.example .env              # then fill GROQ_API_KEY and GROQ_MODEL
 python -m pytest
 python -m researchos.main --help
 ```
 
 - Supported Python: **3.10+** (README). The audited machine runs 3.14.5.
-- Dependencies: `python-dotenv`, `pytest`, `requests`, `pypdf`.
+- Runtime dependencies: `python-dotenv`, `requests`, `pypdf`, `rank-bm25`,
+  `sentence-transformers`; `pytest` is the `dev` extra. All are declared in
+  `pyproject.toml`.
 - Runtime settings come from `.env` at the repo root via `researchos/config.py`.
   `GROQ_API_KEY` and `GROQ_MODEL` are required for any LLM feature.
-- There is no packaging file (`pyproject.toml`/`setup.py`) and no CI configuration.
-  Run everything from the repository root.
+- Packaging is defined in `pyproject.toml`. An editable install exposes `researchos`
+  and `researchos-eval`; the module invocations above remain supported. There is no
+  CI configuration.
+- Run everything from the repository root.
 
 ## 6. Code conventions in use
 

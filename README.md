@@ -32,7 +32,11 @@ Requires Python 3.10 or newer and a free Groq API key (console.groq.com) for the
 
 3. Install dependencies:
 
-       pip install -r requirements.txt
+       pip install -e ".[dev]"
+
+   This installs the project in editable mode, registers the `researchos` and
+   `researchos-eval` commands, and installs the test dependencies. `requirements.txt`
+   is a one-line alias for the same command.
 
    `--full-text` uses `sentence-transformers`, so this install pulls in `torch`
    (hundreds of MB) and the first `--full-text` run downloads a ~90 MB model.
@@ -91,7 +95,8 @@ Save a JSON record of the run for debugging:
 
     python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence --log
 
-Run `python -m researchos.main --help` for all options.
+Run `python -m researchos.main --help` for all options. After an editable install,
+`researchos --help` and `researchos-eval --help` are equivalent.
 
 ## Project structure
 

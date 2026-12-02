@@ -1,8 +1,7 @@
 # ResearchOS — Current Status
 
-Snapshot date: **2026-12-02**. Branch: `main`. HEAD: `1233512` (generated-query
-evaluation). Working tree: the documentation reorganization into `docs/` is
-uncommitted (see `HANDOFF.md`).
+Snapshot date: **2026-12-02**. Branch: `main`. HEAD: latest `main` commit (see
+`git log -1`). Packaging is defined in `pyproject.toml`.
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -13,7 +12,10 @@ ResearchOS is a working local Python CLI for arXiv search, PDF/text ingestion,
 LLM summarization, citation-checked question answering, interactive follow-ups, and
 golden-set evaluation. There is no frontend, backend service, database, or HTTP API.
 
-- Test suite: **211 passed** (`python -m pytest -q`, 0.14 s, exit 0), up from 195.
+- Test suite: **211 passed** (`python -m pytest -q`, exit 0), up from 195.
+- Packaging is defined in `pyproject.toml`. `pip install -e ".[dev]"` installs the
+  package, its runtime dependencies, the pytest extra, and the `researchos` /
+  `researchos-eval` console scripts; `python -m` invocation is unchanged.
 - The evaluation now scores the path `--ask` actually runs: **LLM-generated queries are
   the default**. The shipped `eval/questions.json` no longer stores human-tuned queries,
   and the planner prompt no longer names evaluation papers (ADR-0007).
@@ -149,7 +151,7 @@ yet; the next live run will record them.
 - Database, ORM, migrations (JSON files only).
 - User accounts, auth, multi-user support.
 - Additional paper sources (Semantic Scholar, OpenAlex, PubMed).
-- Packaging (`pyproject.toml`), CI, linters, type checking.
+- CI, linters, type checking.
 - License decision (`../README.md` says "To be decided").
 - Docker/deployment artifacts.
 
@@ -158,6 +160,9 @@ yet; the next live run will record them.
 | Check | Command | Result |
 |---|---|---|
 | Full test suite | `venv/bin/python -m pytest -q` | 211 passed, exit 0 (2026-12-02) |
+| Editable install | `venv/bin/python -m pip install -e ".[dev]" --no-build-isolation` | exit 0; version 0.1.0 (2026-12-02) |
+| Requirements alias | `venv/bin/python -m pip install -r requirements.txt --no-build-isolation` | exit 0 (2026-12-02) |
+| Console scripts | `venv/bin/researchos --help`, `venv/bin/researchos-eval --help` | both exit 0 (2026-12-02) |
 | Test inventory | `grep -c '^def test_' tests/*.py` | 211 functions in 15 files |
 | Live planner | `generate_queries` on 18 questions via Groq | exit 0, 4–5 queries each |
 | arXiv API | `curl .../api/query` | 403 (blocked, 2026-12-02) |
@@ -186,7 +191,8 @@ Not run: live generated-query retrieval on 2026-12-02, held-out evaluation,
 6. **arXiv availability is external.** HTTP 403 is an IP-level block; HTTP 429 is a rate
    limit. The client now distinguishes them (KI-11).
 7. **Unverified live paths**: end-to-end `--full-text` and `--summarize` (TD-25).
-8. **No packaging/CI**: regressions are caught only when someone runs pytest.
+8. **No CI**: regressions are caught only when someone runs pytest. Packaging exists,
+   but nothing runs the suite automatically.
 9. **Hybrid retrieval cost**: top 5 papers can add ~15,000 characters to the answer
    prompt; `--full-text` imports `torch` and downloads a ~90 MB model on first use.
 

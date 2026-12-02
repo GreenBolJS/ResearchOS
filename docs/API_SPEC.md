@@ -5,8 +5,9 @@
 ResearchOS exposes **no REST/GraphQL/HTTP API**, no server, and no SDK. The public
 interfaces are:
 
-1. the command-line program `python -m researchos.main`;
-2. the evaluation command `python -m researchos.evaluation`;
+1. the command-line program `python -m researchos.main`, or `researchos` after an
+   editable install;
+2. the evaluation command `python -m researchos.evaluation`, or `researchos-eval`;
 3. importable Python functions listed in section 5 (used by the CLI and tests).
 
 Any HTTP interface is a proposal only (see `IMPLEMENTATION_PLAN.md`, Phase 5).

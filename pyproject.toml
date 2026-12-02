@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "researchos"
+dynamic = ["version"]
+description = "A local command-line academic research assistant for arXiv."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "python-dotenv>=1.0",
+    "requests>=2.31",
+    "pypdf>=5.0",
+    "rank-bm25>=0.2",
+    "sentence-transformers>=3.0",
+]
+keywords = ["arxiv", "research", "retrieval", "llm", "cli"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: OS Independent",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+researchos = "researchos.main:main"
+researchos-eval = "researchos.evaluation:main"
+
+[project.urls]
+Repository = "https://github.com/GreenBolJS/ResearchOS"
+
+[tool.setuptools.dynamic]
+version = {attr = "researchos.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["researchos*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

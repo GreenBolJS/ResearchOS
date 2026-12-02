@@ -9,6 +9,11 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ## Unreleased
 
 ### Added
+- `pyproject.toml` with project metadata, runtime dependencies, a `dev` extra for
+  `pytest`, pytest configuration (`testpaths = ["tests"]`), and `researchos` /
+  `researchos-eval` console scripts. `requirements.txt` is now a one-line editable
+  install alias (`-e .[dev]`), and the package version comes from
+  `researchos.__version__`.
 - Generated-query evaluation is now the default and the headline score (ADR-0007).
   `eval/questions.json` no longer stores human-tuned queries, and the planner prompt no
   longer uses evaluation topics as examples. `--fixed-queries` remains only for an
