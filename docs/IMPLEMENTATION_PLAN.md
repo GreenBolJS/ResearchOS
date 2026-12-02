@@ -15,12 +15,12 @@ when priorities change; record structural choices as ADRs.
 
 **Goal:** any competent agent can resume work from the repository alone.
 
-**Deliverables:** `AGENTS.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
-`CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, `docs/` reference set,
-`docs/DECISIONS/` ADRs.
+**Deliverables:** `../AGENTS.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
+`CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and the deep-reference
+set in `docs/`, including `DECISIONS/` ADRs.
 
 **Acceptance:** files exist, facts match the code, no secrets, commands in
-`docs/TESTING.md` work. **Status: done (this audit).**
+`TESTING.md` work. **Status: done (this audit).**
 
 ## Phase 1 — Stabilize the follow-up feature (complete)
 
@@ -32,7 +32,7 @@ semantics are decided and locked by a test.
 | P1.1 | Commit the follow-up implementation and tests | — | Clean tree; suite green | **Done** (172 tests today) |
 | P1.2 | Live smoke test of `--ask ... --follow-up` with a real key | P1.1 | Two turns answer from the same sources; no re-search; sources printed per turn | **Done** (2026-12-01) |
 | P1.3 | Test follow-up error paths (`LLMError` continues loop, EOF/Ctrl-C exits, `--follow-up` without `--ask`) | P1.1 | Tests cover each path; suite green | **Done** |
-| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `docs/DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
+| P1.4 | Decide log semantics for follow-up turns (session-wide vs turn-specific papers) | P1.1 | ADR or note; behavior documented in `DATABASE_SCHEMA.md` | **Done** (ADR-0005) |
 
 The live run exposed partial checker parsing (3 of 6 claims unchecked). That gap is
 now visible in the CLI and run logs (TD-09 closed), and `--answers` evaluation keeps
@@ -65,7 +65,7 @@ experiments with recorded numbers, not guarantees.
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
 | P3.1 | Answer-coverage metric: did the answer use the expected papers? | Phase 2 | **Done 2026-12-01:** `evaluation.py` reports per-question and aggregate coverage, names uncited papers, and is unit-tested; live coverage baselines 2/8 on GNN and 1/4 cross-domain. |
-| P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | **Done 2026-12-01:** four runs recorded (two GNN, one cross-domain, plus the pre-coverage run); details and model/date in `docs/EVALUATION.md`. |
+| P3.2 | Record an `--answers` baseline (support rate, verdict counts) | P3.1 | **Done 2026-12-01:** four runs recorded (two GNN, one cross-domain, plus the pre-coverage run); details and model/date in `EVALUATION.md`. |
 | P3.3 | Improve full-text passage selection (section-aware, not only keyword overlap) | — | **Done 2026-12-01:** method/results weights, numbered method inference, abstract skipped; real-PDF sample moved to method/evaluation/conclusion excerpts. |
 | P3.4 | Checker robustness: handle partial parses, print rejected quotes optionally | — | **Mostly done:** unchecked claims are named/logged; rejected quotes shown with `--show-evidence` and logged; empty replies retried (TD-08 closed, 2026-12-01). Parser still accepts only well-formed verdict lines. |
 

@@ -161,7 +161,7 @@ implemented. Status now lives in `CURRENT_STATUS.md` and `HANDOFF.md`; keep them
 current or agents will trust outdated facts.
 
 ### KI-23 — No license (process)
-`README.md` says "To be decided". Until a license exists, reuse rights are unclear.
+`../README.md` says "To be decided". Until a license exists, reuse rights are unclear.
 
 ### KI-24 — No packaging, CI, lint, or type checks (process)
 There is no `pyproject.toml`, workflow, linter config, or type checking. Regressions

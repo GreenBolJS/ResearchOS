@@ -86,7 +86,7 @@ shared tool, add a lockfile and a scanning step (see `TODO.md`).
 ## 8. Security checklist for changes
 
 - [ ] No secret added to a tracked file, fixture, log, or error message.
-- [ ] New network destinations documented here and in `docs/DATA_FLOW.md`.
+- [ ] New network destinations documented here and in `DATA_FLOW.md`.
 - [ ] New file paths sanitized and confined to intended directories.
 - [ ] No `eval`/`exec`/`subprocess` with untrusted input.
 - [ ] LLM and remote content still treated as data, not instructions.

@@ -65,7 +65,7 @@ python -m pytest
 
 No migrations are needed: caches are disposable files and JSON formats are stable.
 If `Paper` or run-log fields change, follow the compatibility rules in
-`docs/DATABASE_SCHEMA.md`.
+`DATABASE_SCHEMA.md`.
 
 ## 6. Operational limits
 

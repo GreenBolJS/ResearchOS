@@ -40,7 +40,7 @@ Negative:
 
 Follow-up: if a hosted interface is ever wanted, write a new ADR covering server,
 auth, storage, secrets, and cost before writing code (Phase 5 in
-`IMPLEMENTATION_PLAN.md`).
+`../IMPLEMENTATION_PLAN.md`).
 
 ## Alternatives considered
 

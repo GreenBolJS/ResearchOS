@@ -128,4 +128,4 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 
 Passing tests do not prove live retrieval quality, LLM answer quality, PDF extraction
 quality on real papers, or provider compatibility. Those require recorded runs; see
-`docs/EVALUATION.md` and `HANDOFF.md`.
+`EVALUATION.md` and `HANDOFF.md`.

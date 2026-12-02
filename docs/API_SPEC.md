@@ -120,7 +120,7 @@ variable.
 
 ## 4. On-disk interface
 
-File formats are part of the contract; see `docs/DATABASE_SCHEMA.md`. In particular,
+File formats are part of the contract; see `DATABASE_SCHEMA.md`. In particular,
 `load_papers()` accepts only the exact `Paper` keys.
 
 ## 5. Python API

@@ -45,11 +45,15 @@ improvements and re-measure. No hardcoded or per-question query lists.
   path, generated-by-default vs `--fixed-queries`, the tuned-query-free dev set, held-out
   disjointness, ranking arithmetic, 5-query planning, plural dedupe, and three recovery
   scenarios (empty title, near-miss title, strong title no retry).
-- **Docs**: rewrote `docs/EVALUATION.md`, updated `README.md`, `docs/API_SPEC.md`,
-  `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`, `docs/TESTING.md`,
-  `docs/KNOWN_ISSUES.md`, `docs/DEPLOYMENT.md`, `docs/DECISIONS/README.md`,
+- **Docs**: rewrote `EVALUATION.md`, updated `../README.md`, `API_SPEC.md`,
+  `ARCHITECTURE.md`, `DATA_FLOW.md`, `TESTING.md`,
+  `KNOWN_ISSUES.md`, `DEPLOYMENT.md`, `DECISIONS/README.md`,
   `context.md`, `IMPLEMENTATION_PLAN.md`, `CURRENT_STATUS.md`, `TODO.md`, `CHANGELOG.md`,
-  and added `docs/DECISIONS/ADR-0007-generated-query-evaluation.md`.
+  and added `DECISIONS/ADR-0007-generated-query-evaluation.md`.
+- **Documentation layout (2026-12-02)**: moved `CHANGELOG.md`, `CURRENT_STATUS.md`,
+  `HANDOFF.md`, `IMPLEMENTATION_PLAN.md`, `TODO.md`, and `context.md` into `docs/`.
+  `../AGENTS.md` stays at the repository root so agent tooling auto-loads it, and the
+  repository root now has only the root README plus `../AGENTS.md`.
 
 ## 3. Files modified in this session
 
@@ -63,17 +67,21 @@ improvements and re-measure. No hardcoded or per-question query lists.
   `tests/test_arxiv_client.py` — updated fakes and new coverage.
 - `eval/questions.json` — removed stored queries.
 - `eval/heldout.json` — new.
-- `docs/DECISIONS/ADR-0007-generated-query-evaluation.md` — new.
-- `docs/EVALUATION.md` — rewritten for the new default, metrics, and blockers.
-- `README.md`, `docs/API_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`,
-  `docs/TESTING.md`, `docs/KNOWN_ISSUES.md`, `docs/DEPLOYMENT.md`,
-  `docs/DECISIONS/README.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
+- `DECISIONS/ADR-0007-generated-query-evaluation.md` — new.
+- `EVALUATION.md` — rewritten for the new default, metrics, and blockers.
+- `../README.md`, `../AGENTS.md`, `API_SPEC.md`, `ARCHITECTURE.md`, `DATA_FLOW.md`,
+  `TESTING.md`, `KNOWN_ISSUES.md`, `DEPLOYMENT.md`,
+  `DECISIONS/README.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `TODO.md`, `CHANGELOG.md`, `HANDOFF.md` — updated.
+- `docs/` layout — moved the root status/history docs here; kept `../AGENTS.md` and the
+  README at the repository root, and added a root README documentation index.
 - A temp planner script was written to `/tmp/planner_check.py`; it is not part of the
   repository.
 
-The ADR-0006 hybrid retrieval work is now committed at `bdb9058`. Everything listed
-above is **uncommitted** in the working tree. Nothing was pushed.
+The ADR-0006 hybrid retrieval work was committed at `bdb9058`. The ADR-0007
+generated-query evaluation work was committed at `1233512` and pushed to
+`origin/main`. The documentation reorganization into `docs/` is **uncommitted** in
+the working tree. Nothing else was pushed.
 
 ## 4. Current implementation state
 
@@ -86,7 +94,7 @@ above is **uncommitted** in the working tree. Nothing was pushed.
 - No existing CLI flag, JSON field, or function signature was removed. `evaluate_question`
   gained keyword arguments with defaults; `requires_llm` gained a `fixed_queries`
   argument with a default.
-- `docs/EVALUATION.md` labels all pre-2026-12-02 numbers as historical and not
+- `EVALUATION.md` labels all pre-2026-12-02 numbers as historical and not
   comparable to the new metrics.
 
 ## 5. Live results
@@ -165,7 +173,7 @@ The suite is offline: no network, no API key, and no embedding-model download.
    ```
 
    Record model, date, per-question query lists, pooled recall, recall@k, MRR@k, nDCG@k,
-   and missing IDs in `docs/EVALUATION.md`, `CURRENT_STATUS.md`, and `CHANGELOG.md`.
+   and missing IDs in `EVALUATION.md`, `CURRENT_STATUS.md`, and `CHANGELOG.md`.
 2. Compare the dev result with the 13/18 (0.65) pre-recovery baseline. Check whether the
    multi-paper questions (`over-smoothing-approaches` 0/6, `topology` 1/2,
    `gnn-architectures` 1/4, `deep-gnn-limits` 0/3) and the near-miss title questions

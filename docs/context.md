@@ -1,6 +1,6 @@
 # ResearchOS — Project Context
 
-Last updated: 2026-12-01. This file is a stable overview. For live status see
+Last updated: 2026-12-02. This file is a stable overview. For live status see
 `CURRENT_STATUS.md`; for the latest session see `HANDOFF.md`.
 
 ## 1. Purpose
@@ -85,7 +85,7 @@ Dependency direction is one-way: `main` and `evaluation` depend on feature modul
 feature modules depend on `models`, `config`, and `llm`; no feature module imports
 `main`. `agents/citations.py` is pure and has no I/O.
 
-Details: `docs/ARCHITECTURE.md` and `docs/DATA_FLOW.md`.
+Details: `ARCHITECTURE.md` and `DATA_FLOW.md`.
 
 ## 6. Key concepts and vocabulary
 
@@ -121,7 +121,7 @@ Verdict precedence (implemented in `agents/citations.py`):
 | `data/runs/` | JSON run logs from `--ask --log` and follow-up turns |
 
 Caches are keyed by arXiv ID; delete a file to regenerate it. See
-`docs/DATABASE_SCHEMA.md` for exact JSON shapes.
+`DATABASE_SCHEMA.md` for exact JSON shapes.
 
 ## 8. Configuration
 
@@ -144,11 +144,17 @@ repository and has no access to prior chat history.
 
 ## 10. Document map
 
-- `AGENTS.md` — rules for agents.
+All project documentation except `../AGENTS.md` and `../README.md` lives in
+`docs/`.
+
+- `../README.md` — user-facing setup and usage.
+- `../AGENTS.md` — rules for agents.
 - `IMPLEMENTATION_PLAN.md` — phased roadmap and dependencies.
 - `CURRENT_STATUS.md` — what is actually implemented now.
 - `HANDOFF.md` — last session's state and next steps.
 - `CHANGELOG.md` — significant changes over time.
 - `TODO.md` — outstanding work and technical debt.
-- `docs/` — architecture, data flow, schemas, interface, testing, evaluation,
-  known issues, security, deployment, and decision records.
+- `ARCHITECTURE.md`, `DATA_FLOW.md`, `DATABASE_SCHEMA.md`, `API_SPEC.md`,
+  `TESTING.md`, `EVALUATION.md`, `KNOWN_ISSUES.md`, `SECURITY.md`, `DEPLOYMENT.md` —
+  deep reference.
+- `DECISIONS/` — architecture decision records.

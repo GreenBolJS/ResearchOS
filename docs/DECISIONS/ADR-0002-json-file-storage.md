@@ -21,7 +21,7 @@ serializers:
 - Text/summary caches: plain `.txt`; PDFs: raw bytes.
 - Filenames combine a slug and a local timestamp; IDs come from arXiv.
 
-Format details are the contract in `docs/DATABASE_SCHEMA.md`.
+Format details are the contract in `../DATABASE_SCHEMA.md`.
 
 ## Consequences
 

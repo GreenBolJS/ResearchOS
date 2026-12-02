@@ -151,9 +151,22 @@ The last recorded generated-query baseline (2026-12-01, before the recovery chan
 - Run logs contain full abstracts and excerpts; review them before sharing.
 - Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
 - Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
-- The evaluation sets are small: 18 development questions and 7 held-out questions. Generated-query scores vary with the model and are directional, not statistically meaningful. The expected-ID lists are not exhaustive, so a valid paper outside the list is not counted; precision is deliberately not reported.
+- The evaluation sets are small: 18 development questions and 8 held-out questions. Generated-query scores vary with the model and are directional, not statistically meaningful. The expected-ID lists are not exhaustive, so a valid paper outside the list is not counted; precision is deliberately not reported.
 - arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author. Query recovery handles a near-miss title or a zero-result phrase, but a title the model does not know at all can still fall back to plain phrases.
 - arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff. A 403 is an IP-level robot block, not a rate limit: the evaluator reports it as an error and does not increase the request rate.
+
+## Documentation
+
+All project documentation is in [`docs/`](docs/):
+
+- [`AGENTS.md`](AGENTS.md) — rules and workflow for coding agents
+- [`docs/context.md`](docs/context.md) — stable project overview
+- [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) — what works right now
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) — latest session state and next steps
+- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — phased roadmap
+- [`docs/TODO.md`](docs/TODO.md) — outstanding work and technical debt
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — significant changes over time
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_FLOW.md`](docs/DATA_FLOW.md), [`docs/API_SPEC.md`](docs/API_SPEC.md), [`docs/TESTING.md`](docs/TESTING.md), [`docs/EVALUATION.md`](docs/EVALUATION.md), and [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) — deep reference
 
 ## Running tests
 

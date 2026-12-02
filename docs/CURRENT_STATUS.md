@@ -1,8 +1,8 @@
 # ResearchOS — Current Status
 
-Snapshot date: **2026-12-02**. Branch: `main`. HEAD: `bdb9058` (hybrid passage
-retrieval). Working tree: the ADR-0007 generated-query evaluation change and its tests
-and docs are uncommitted (see `HANDOFF.md`).
+Snapshot date: **2026-12-02**. Branch: `main`. HEAD: `1233512` (generated-query
+evaluation). Working tree: the documentation reorganization into `docs/` is
+uncommitted (see `HANDOFF.md`).
 
 This file reports what exists and what was actually verified. It is not a roadmap;
 see `IMPLEMENTATION_PLAN.md`.
@@ -115,7 +115,7 @@ This is an external IP/robot block on the API path, not a rate limit and not a c
 regression. The evaluator reports it as a failed question and exits 1 rather than
 scoring zeros.
 
-### Recorded baselines (historical; details in `docs/EVALUATION.md`)
+### Recorded baselines (historical; details in `EVALUATION.md`)
 
 | Date | Mode | Result |
 |---|---|---|
@@ -150,7 +150,7 @@ yet; the next live run will record them.
 - User accounts, auth, multi-user support.
 - Additional paper sources (Semantic Scholar, OpenAlex, PubMed).
 - Packaging (`pyproject.toml`), CI, linters, type checking.
-- License decision (`README.md` says "To be decided").
+- License decision (`../README.md` says "To be decided").
 - Docker/deployment artifacts.
 
 ## 6. Verification performed (cumulative)
@@ -200,6 +200,6 @@ venv/bin/python -m researchos.evaluation --file eval/heldout.json --delay 5
 ```
 
 Record pooled recall, recall@k, MRR@k, nDCG@k, the per-question query lists, model, and
-date in `docs/EVALUATION.md`; then close TD-27/TD-28 only if the multi-paper and
+date in `EVALUATION.md`; then close TD-27/TD-28 only if the multi-paper and
 near-miss questions improved. Do not tune on `eval/heldout.json`. After that, TD-25
 (live `--ask --full-text` and `--summarize`) is the remaining P1 gap.

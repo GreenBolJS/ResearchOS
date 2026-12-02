@@ -74,12 +74,17 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   planner may emit `au:`/`ti:` hints for named or well-known papers.
 - Rejected checker quotes are stored on each result, printed as `rejected [n]` with
   `--show-evidence`, and written to run logs under `results[*].rejected`.
-- Persistent documentation infrastructure: `AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
+- Persistent documentation infrastructure: `../AGENTS.md`, `IMPLEMENTATION_PLAN.md`,
   `CURRENT_STATUS.md`, `HANDOFF.md`, `CHANGELOG.md`, `TODO.md`, and `docs/` with
   architecture, data flow, schema, API, testing, evaluation, known issues, security,
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- Documentation layout: all project docs except `../AGENTS.md` and `../README.md` now live
+  in `docs/` (`CHANGELOG.md`, `CURRENT_STATUS.md`, `HANDOFF.md`,
+  `IMPLEMENTATION_PLAN.md`, `TODO.md`, `context.md`). Root `../AGENTS.md` stays at the
+  repository root so agent tooling auto-loads it, and the root README links the docs
+  index.
 - Evaluation credentials: generated queries are the default because they are the
   `--ask` path, so normal retrieval evaluation and `--answers` require
   `GROQ_API_KEY`/`GROQ_MODEL`. Only `--fixed-queries` on a custom file runs without
@@ -204,7 +209,7 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 
 ### Changed
 - Evaluation harness requires Groq credentials (documented quirk in
-  `docs/KNOWN_ISSUES.md`).
+  `KNOWN_ISSUES.md`).
 
 ## 2026-11-30 — `9a24f13` Add per-run JSON logging to `--ask`
 

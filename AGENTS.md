@@ -2,8 +2,9 @@
 
 This file is the entry point for any coding agent (or human) working on ResearchOS.
 It is platform-independent: nothing here depends on a particular model, IDE, or vendor.
+It lives at the repository root so agent tooling can auto-load it.
 
-Read this file first, then `context.md`, then `CURRENT_STATUS.md` before changing code.
+Read this file first, then `docs/context.md`, then `docs/CURRENT_STATUS.md` before changing code.
 
 ## 1. What this repository is
 
@@ -12,17 +13,17 @@ downloads and reads papers, summarizes them with an LLM (Groq), and answers
 research questions with citation-checked sources.
 
 There is **no web frontend, no HTTP server, no database, and no REST API**.
-Anything describing those is a proposal, not an existing feature. `CURRENT_STATUS.md`
+Anything describing those is a proposal, not an existing feature. `docs/CURRENT_STATUS.md`
 is the single source of truth for what is implemented.
 
 ## 2. Required reading before you implement
 
 | Question | Read |
 |---|---|
-| What is this project, and how is it structured? | `context.md`, `docs/ARCHITECTURE.md` |
-| What actually works right now? | `CURRENT_STATUS.md` |
-| What should be built next, and in what order? | `IMPLEMENTATION_PLAN.md`, `TODO.md` |
-| What was the last session doing? | `HANDOFF.md` |
+| What is this project, and how is it structured? | `docs/context.md`, `docs/ARCHITECTURE.md` |
+| What actually works right now? | `docs/CURRENT_STATUS.md` |
+| What should be built next, and in what order? | `docs/IMPLEMENTATION_PLAN.md`, `docs/TODO.md` |
+| What was the last session doing? | `docs/HANDOFF.md` |
 | How does data move and get stored? | `docs/DATA_FLOW.md`, `docs/DATABASE_SCHEMA.md` |
 | What is the public interface? | `docs/API_SPEC.md` |
 | Why was a design chosen? | `docs/DECISIONS/` |
@@ -49,7 +50,8 @@ and code disagree, trust the code and fix the documentation in the same change.
    the network or require an API key.
 7. **Run the relevant tests after implementation.** Report the real command and result.
 8. **Update documentation when implementation makes it inaccurate.** At minimum:
-   `CURRENT_STATUS.md`, `CHANGELOG.md`, `TODO.md`, and the affected `docs/` file.
+   `docs/CURRENT_STATUS.md`, `docs/CHANGELOG.md`, `docs/TODO.md`, and the affected
+   reference file.
 9. **Record significant architectural changes in an ADR** (`docs/DECISIONS/`).
 10. **Never claim a feature is complete without verification.** "It compiles" is
     not "it works". Say what you ran and what you did not run.
@@ -77,10 +79,10 @@ A change is done only when all of the following are true:
 - [ ] Behavior matches the request, with no unrelated refactors or features.
 - [ ] Tests were added or updated for the changed behavior.
 - [ ] `python -m pytest` was run and passed (record the exact count).
-- [ ] `CURRENT_STATUS.md` reflects the new reality.
-- [ ] `CHANGELOG.md` has an entry under `Unreleased` (or the release heading).
-- [ ] `TODO.md` no longer lists finished work and lists new debt.
-- [ ] `HANDOFF.md` is updated if the session ends with work in progress.
+- [ ] `docs/CURRENT_STATUS.md` reflects the new reality.
+- [ ] `docs/CHANGELOG.md` has an entry under `Unreleased` (or the release heading).
+- [ ] `docs/TODO.md` no longer lists finished work and lists new debt.
+- [ ] `docs/HANDOFF.md` is updated if the session ends with work in progress.
 - [ ] Any architectural decision is recorded as an ADR.
 - [ ] No secret or user data was added to a tracked file.
 
@@ -122,20 +124,22 @@ python -m researchos.main --help
 |---|---|---|
 | `README.md` | User-facing setup and usage | CLI or setup changes |
 | `AGENTS.md` | Agent rules (this file) | Process changes |
-| `context.md` | Stable project overview | Scope/stack changes |
-| `IMPLEMENTATION_PLAN.md` | Phased roadmap | Priorities change |
-| `CURRENT_STATUS.md` | Snapshot of reality | Every substantial change |
-| `HANDOFF.md` | Latest session handoff | End of every session |
-| `CHANGELOG.md` | Significant changes, append-only | Every notable change |
-| `TODO.md` | Outstanding work and debt | Every change |
-| `docs/*.md` | Deep reference | When the subject changes |
+| `docs/context.md` | Stable project overview | Scope/stack changes |
+| `docs/IMPLEMENTATION_PLAN.md` | Phased roadmap | Priorities change |
+| `docs/CURRENT_STATUS.md` | Snapshot of reality | Every substantial change |
+| `docs/HANDOFF.md` | Latest session handoff | End of every session |
+| `docs/CHANGELOG.md` | Significant changes, append-only | Every notable change |
+| `docs/TODO.md` | Outstanding work and debt | Every change |
+| `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPEC.md`, `docs/TESTING.md`, `docs/EVALUATION.md`, `docs/KNOWN_ISSUES.md`, `docs/SECURITY.md`, `docs/DEPLOYMENT.md` | Deep reference | When the subject changes |
 | `docs/DECISIONS/ADR-*.md` | Architecture decisions | New/revised decisions |
 
-Avoid duplicating content across files; link instead. Each file should have one job.
+All project documentation except this file and `README.md` lives in `docs/`;
+the repository root keeps only `README.md` and `AGENTS.md`. Avoid duplicating
+content across files; link instead. Each file should have one job.
 
 ## 8. Session handoff protocol
 
-Before ending a substantial session, update `HANDOFF.md` with:
+Before ending a substantial session, update `docs/HANDOFF.md` with:
 
 1. Current objective.
 2. Work completed.
@@ -148,7 +152,8 @@ Before ending a substantial session, update `HANDOFF.md` with:
 9. Important architectural decisions.
 10. Anything the next agent needs to avoid repeating work.
 
-Then update `CURRENT_STATUS.md`. Append to `CHANGELOG.md`; never rewrite history there.
+Then update `docs/CURRENT_STATUS.md`. Append to `docs/CHANGELOG.md`; never rewrite
+history there.
 
 ## 9. When to ask a human
 
