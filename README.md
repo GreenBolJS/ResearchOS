@@ -110,8 +110,8 @@ Run `python -m researchos.main --help` for all options.
 
 ## How `--ask` works
 
-1. The LLM turns your question into three short arXiv search phrases: one broad topic, one naming a specific task or mechanism, and, for a landmark paper it recognizes, a `ti:` query with the complete title. A partial title matches too many newer papers, so the full title is required. `ti:` searches titles and `au:` searches authors directly instead of only title/abstract keywords.
-2. Each phrase is searched and the papers are deduplicated.
+1. The LLM turns your question into three to five short arXiv search phrases: one broad topic, one naming a specific task or mechanism, and, for landmark papers it recognizes, up to three `ti:` queries with complete titles. A partial title matches too many newer papers, so the full title is required. `ti:` searches titles and `au:` searches authors directly instead of only title/abstract keywords.
+2. Each phrase is searched and the papers are deduplicated. If a phrase returns nothing, or a title query returns only weak title matches, the client retries its content words with OR semantics, ranks those candidates by title/abstract coverage, and uses the best ones. Every request is paced by the same arXiv delay.
 3. With `--full-text`, the five papers whose titles and abstracts best match the question are downloaded and their text extracted. Each paper is split at section headings into ~1,000-character chunks with 150-character overlap, tagged abstract/method/experiments/conclusion. Every chunk of all five papers is then scored with a blend of BM25 and dense sentence embeddings (`all-MiniLM-L6-v2`), multiplied by a section weight that favors method and experiments. The three best chunks per paper are used, and the abstract is not re-selected because it is already in the source text. Every chunk's BM25, dense, and final score is written to the run log.
 4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
 5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
@@ -121,19 +121,21 @@ Run `python -m researchos.main --help` for all options.
 
 ## Evaluation
 
-`eval/questions.json` holds a small golden set: a question, the arXiv IDs of papers that should be relevant, optional fixed search queries, and an optional note. Fixed queries make retrieval runs reproducible; pass `--generated-queries` to test the LLM's query generation instead. In `--answers` mode the agent still generates its own queries, because fixed queries apply only to retrieval-only runs.
+`eval/questions.json` holds the 18-question development set: a question, the arXiv IDs of papers that should be relevant, and an optional note. The published evaluation uses **LLM-generated queries**, because that is the path `--ask` runs. The golden set no longer stores human-tuned queries, and the planner prompt does not name evaluation papers, so the score is not doped by authored query strings or prompt hints.
 
-Retrieval-only mode is fast and needs no LLM call or Groq credentials when every selected question has fixed queries. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff, so a full run takes a few minutes:
+`eval/heldout.json` is a disjoint eight-question set (LoRA, chain-of-thought, CLIP, batch normalization, dropout, Whisper, BERT, GPT-3) for a final generalization check. Report it separately; do not tune on it.
+
+Retrieval evaluation needs `GROQ_API_KEY` and `GROQ_MODEL` because it calls the planner. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff:
 
     python -m researchos.evaluation
-
-Run the full answer and citation check (slower, more API calls):
-
+    python -m researchos.evaluation --file eval/heldout.json
     python -m researchos.evaluation --answers --limit 3
 
-The report shows, per question, how many expected papers were retrieved (recall) and which are missing. With `--answers`, it also shows whether the answer cited those expected papers (answer coverage), plus the checker's supported/partial/unverified/unsupported counts from the run log. Claims the checker skipped are reported as unchecked and stay in the support-rate denominator, so the rate is not inflated by missing checks.
+For a credential-free offline diagnostic of a custom file that stores its own `queries`, pass `--fixed-queries`. This is not a score for the generated-query system.
 
-Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 questions hit at least one expected paper, mean recall 0.88, no failed questions. The set now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. The earlier 10-question GNN-only set scored 10/10 hits and mean recall 0.78; before fixed queries and retry handling, it scored 6/9 hits with mean recall 0.52. Generated queries on the 4-question cross-domain subset (2026-12-01, after the query-planning rewrite): 4/4 hits, mean recall 1.00, up from 1/4. On all 18 questions, generated queries score 13/18 hits and mean recall 0.65 against 18/18 and 0.88 for fixed queries, because a single exact-title query cannot cover questions that expect several papers and a misremembered title retrieves nothing.
+The report shows, per question, how many expected papers were retrieved (pooled recall), which are missing, and budgeted ranking metrics: recall@k, MRR@k, and nDCG@k for `--top-k` (default 10). With `--answers`, it also shows whether the answer cited those expected papers (answer coverage), plus the checker's supported/partial/unverified/unsupported counts from the run log. Claims the checker skipped are reported as unchecked and stay in the support-rate denominator.
+
+The last recorded generated-query baseline (2026-12-01, before the recovery changes) was 13/18 hits and mean recall 0.65; fixed queries scored 18/18 and 0.88, which is exactly why the default moved to generated queries. A fresh live run on 2026-12-02 returned HTTP 403 for all 18 questions (an IP-level robot block on `export.arxiv.org`), so there is no current score. The evaluator reports that block as an error instead of a zero score; rerun the command when access is restored.
 
 ## Limitations
 
@@ -149,9 +151,9 @@ Baseline on 2026-11-30 (18 questions, retrieval only, fixed queries): 18/18 ques
 - Run logs contain full abstracts and excerpts; review them before sharing.
 - Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
 - Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
-- The evaluation set is small but now spans graph neural networks, transformers/LLMs, retrieval, reinforcement learning, and computer vision. Its fixed queries are tuned to that set, so recall on other topics will differ; `--generated-queries` shows the more variable end-to-end query path.
-- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author; live checks on 2026-12-01 returned the original Transformer and GAN papers first with those fields. Generated queries now add those hints for landmark papers (4/4 retrieval hits on the cross-domain subset), but a title the model does not know exactly still falls back to plain phrases.
-- arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff, which makes a full run slower but more reliable.
+- The evaluation sets are small: 18 development questions and 7 held-out questions. Generated-query scores vary with the model and are directional, not statistically meaningful. The expected-ID lists are not exhaustive, so a valid paper outside the list is not counted; precision is deliberately not reported.
+- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author. Query recovery handles a near-miss title or a zero-result phrase, but a title the model does not know at all can still fall back to plain phrases.
+- arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff. A 403 is an IP-level robot block, not a rate limit: the evaluator reports it as an error and does not increase the request rate.
 
 ## Running tests
 

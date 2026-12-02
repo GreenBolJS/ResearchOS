@@ -123,7 +123,7 @@ Delete to regenerate.
 Raw bytes from arXiv. `.part` files are transient writes and are replaced atomically
 with `Path.replace`. A crash can leave a `.part` file; it is ignored on later runs.
 
-## 6. Golden set — `eval/questions.json` (tracked)
+## 6. Golden sets — `eval/questions.json` and `eval/heldout.json` (tracked)
 
 A JSON array:
 
@@ -133,10 +133,12 @@ A JSON array:
 | `question` | string | yes | Natural-language question |
 | `expected` | list[string] | yes | Bare arXiv IDs without version |
 | `notes` | string | no | Why these papers are expected |
-| `queries` | list[string] | no | Fixed queries for reproducible retrieval |
+| `queries` | list[string] | no | Only for a custom `--fixed-queries` diagnostic; the shipped dev and held-out sets never store queries |
 
-Tests assert at least 18 questions, unique IDs, non-empty `expected`, and non-empty
-`queries` for every question.
+`eval/questions.json` is the 18-question dev set. `eval/heldout.json` is a disjoint
+8-question set. Tests assert unique IDs, non-empty `expected`, no stored `queries` in
+either shipped set, and that the two sets share no ID or question text. The loader still
+accepts `queries` so older custom files remain usable with `--fixed-queries`.
 
 ## 7. In-memory only
 

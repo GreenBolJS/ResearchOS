@@ -9,6 +9,26 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ## Unreleased
 
 ### Added
+- Generated-query evaluation is now the default and the headline score (ADR-0007).
+  `eval/questions.json` no longer stores human-tuned queries, and the planner prompt no
+  longer uses evaluation topics as examples. `--fixed-queries` remains only for an
+  explicit offline diagnostic on a custom file; `--generated-queries` is a deprecated
+  no-op.
+- Budgeted ranking metrics: pooled recall plus recall@k, MRR@k, and nDCG@k over the
+  first `--top-k` retrieved papers (default 10). Precision is deliberately not reported
+  because the expected-ID lists are incomplete qrels.
+- `eval/heldout.json`: 8 disjoint questions (LoRA, chain-of-thought, CLIP, batch
+  normalization, dropout, Whisper, BERT, GPT-3) for a separately reported
+  generalization check.
+- `build_query(..., match="any_words")` ORs content words with hyphen aliases and keeps
+  field constraints ANDed, for query recovery.
+- Code-based recovery in `gather_papers()`: an empty query, or a `ti:` query whose best
+  result title covers less than the match threshold, is retried with `any_words`; the
+  relaxed candidates are ranked by title/abstract coverage of the original query and
+  replace the weak set. No paper titles are hardcoded.
+- `ArxivBlockedError`: HTTP 403 is reported as an IP-level robot block and is not
+  retried as a rate limit.
+- A `User-Agent` header and `any_words` match mode in the arXiv client.
 - Structure-aware chunking (`processing/chunking.py`): extracted text is split at
   recognized section headings, tagged `abstract`/`method`/`experiments`/`conclusion`/
   `other`, and cut into ~1,000-character chunks with a 150-character word-aligned
@@ -60,6 +80,15 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- Evaluation credentials: generated queries are the default because they are the
+  `--ask` path, so normal retrieval evaluation and `--answers` require
+  `GROQ_API_KEY`/`GROQ_MODEL`. Only `--fixed-queries` on a custom file runs without
+  them.
+- Query planning now allows up to 5 queries (up to 3 complete-title `ti:` queries) and
+  deduplicates singular/plural or field-equivalent repeats. Recovery searches are paced
+  by the same `--delay` as normal searches.
+- `--top-k` is now a documented evaluation flag; the report prints pooled and budgeted
+  metrics per question and in the summary.
 - `--full-text` now reads up to 5 papers instead of 2 and selects passages with the
   hybrid ranker instead of raw keyword overlap; `load_excerpts()` returns
   `(excerpts, score rows)` and `ResearchSession`/`ResearchRun` carry `passage_scores`.
@@ -87,6 +116,15 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   `queries`/`papers`, turn-specific `cited` and verdicts (ADR-0005). A test locks it.
 
 ### Verified
+- Test suite after generated-query evaluation, recovery, and budgeted metrics: **211
+  passed in 0.14 s**, exit 0, on Python 3.14.5 (2026-12-02).
+- Live planner check with Groq on all 18 dev questions (2026-12-02, no arXiv calls):
+  exit 0, 4–5 queries per question, 16 questions with at least one `ti:` query, and five
+  questions with two `ti:` clauses.
+- arXiv API block on 2026-12-02: every `export.arxiv.org/api/query` request returned
+  HTTP 403 (also with a browser User-Agent, over IPv6, and over HTTP with redirects),
+  while PDFs and abstract pages returned 200. No retrieval score was produced; this is
+  recorded as an environment failure, not a zero score.
 - Live two-turn `--follow-up` run on 2026-12-01 local: exit 0, 12 sources retrieved
   once and reused, no re-search on the follow-up, both run logs written. The run
   exposed partial checker parsing (3 of 6 claims unchecked), tracked as TD-09.

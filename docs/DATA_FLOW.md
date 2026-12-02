@@ -57,14 +57,18 @@ Paper + optional data/text/<id>.txt
 
 ```
 question
-  → generate_queries()             LLM: 3 phrases (list markers/quotes cleaned,
-                                   deduplicated, max 3; fallback: question);
-                                   may include a complete-title ti: (or au:) query
-                                   for a landmark paper it recognizes
-  → for each phrase: search_arxiv(match="all_words"), sleep 3 s between calls
+  → generate_queries()             LLM: 3–5 phrases (list markers/quotes cleaned,
+                                   near-duplicates deduplicated, max 5; fallback:
+                                   question); may include up to three complete-title
+                                   ti: queries plus one broad phrase for multi-paper
+                                   questions, or an au: query for a known author
+  → for each phrase: search_arxiv(match="all_words"), every request paced by 3 s
       query form: (ti:"w" OR abs:"w") AND ... ; hyphen variants tried;
       stopwords dropped; oversmoothing/over-squashing normalized;
       au:/ti:/abs: fields ANDed as explicit clauses
+      if a query returns nothing, or a ti: query has no strong title match:
+        search_arxiv(relaxed content words, match="any_words"); rank the OR
+        candidates by exact query/title/abstract coverage; keep the best per_query
   → dedupe by Paper.url
   → [--full-text] rank papers by keyword overlap of title+abstract with question;
       top 5: download → extract_text → strip references → split at section
@@ -118,15 +122,18 @@ research_session(question) → (first AnswerTurn, session)
 ## 6. Evaluation flow
 
 ```
-eval/questions.json
+eval/questions.json (dev) or eval/heldout.json (held-out)
   → load_questions()             validate id/question/expected; optional notes/queries
   → per question:
-      retrieval-only: fixed queries or generate_queries(); gather_papers(); compare
+      retrieval-only: generate_queries() by default, or --fixed-queries for a
+                      custom file; gather_papers(); compare
       --answers: research() with a temp log file; read log; measure answer
                  coverage from cited papers; count verdicts plus unchecked_claims
   → measure_recall(): expected arXiv IDs vs retrieved URLs
-  → print per-question recall/missing; summary hits, mean recall, and with
-    --answers: answer coverage, coverage hits, claims, support rate, verdicts
+  → measure_ranking(): recall@k, MRR@k, nDCG@k over the first --top-k URLs
+  → print per-question pooled recall, budgeted ranking, missing IDs; summary hits,
+    mean recall, hits@k, recall@k/MRR/nDCG, and with --answers: answer coverage,
+    coverage hits, claims, support rate, verdicts
 ```
 
 - `paper_key()` strips the `/abs/` prefix and trailing `vN`.

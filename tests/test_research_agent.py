@@ -67,7 +67,34 @@ def install_fakes(monkeypatch, answer, check_reply="", check_error=None):
 def test_generate_queries_cleans_dedupes_and_limits(monkeypatch):
     reply = '- graph networks\n2. "graph networks"\n3) 3D pooling\n* gnn\n* extra'
     monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
-    assert generate_queries("q", "k", "m") == ["graph networks", "3D pooling", "gnn"]
+    assert generate_queries("q", "k", "m") == [
+        "graph networks",
+        "3D pooling",
+        "gnn",
+        "extra",
+    ]
+
+
+def test_generate_queries_dedupes_singular_and_plural_spellings(monkeypatch):
+    reply = "graph neural network over-smoothing\ngraph neural networks over-smoothing"
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert generate_queries("q", "k", "m") == ["graph neural network over-smoothing"]
+
+
+def test_generate_queries_keeps_more_title_queries_for_multi_paper_questions(
+    monkeypatch,
+):
+    reply = "\n".join(
+        [
+            'ti:"Graph Attention Networks"',
+            'ti:"Semi-Supervised Classification with Graph Convolutional Networks"',
+            'ti:"GraphSAGE: Inductive Representation Learning on Large Graphs"',
+            'ti:"How Powerful are Graph Neural Networks?"',
+            "graph neural network architectures",
+        ]
+    )
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert len(generate_queries("What are the main GNN architectures?", "k", "m")) == 5
 
 
 def test_generate_queries_falls_back_to_question(monkeypatch):
@@ -102,7 +129,115 @@ def test_query_prompt_demands_a_complete_title_with_a_distinctive_term():
     prompt = research_agent.QUERY_SYSTEM_PROMPT
     assert "complete title" in prompt
     assert "distinctive" in prompt
-    assert 'ti:"attention is all you need"' in prompt
+    assert 'ti:"the complete paper title"' in prompt
+    assert "several papers" in prompt
+    assert "up to three" in prompt
+    # No evaluation-set topic may be used as a prompt example: that leaks an
+    # answer into the questions the generated-query evaluation scores.
+    for term in (
+        "attention is all you need",
+        "retrieval-augmented generation",
+        "over-smoothing",
+        "graph neural",
+        "transformer",
+        "diffusion model",
+        "generative adversarial",
+        "chain-of-thought",
+        "batch normalization",
+        "whisper",
+        "lora",
+        "clip",
+        "bert",
+        "gpt-3",
+    ):
+        assert term not in prompt.lower()
+
+
+def test_relax_query_strips_fields_and_question_words():
+    assert research_agent.relax_query(
+        'ti:"An Image is Worth 16x16 Pixels"'
+    ) == "image worth 16x16 pixels"
+
+
+def test_gather_papers_recovers_an_empty_title_query(monkeypatch, capsys):
+    calls = []
+
+    def fake_search(query, max_results, match):
+        calls.append((query, match))
+        return [] if query.startswith("ti:") else [PAPER_A]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(
+        ['ti:"An Image is Worth 16x16 Pixels"'], 4, 0
+    )
+
+    assert papers == [PAPER_A]
+    assert [match for _, match in calls] == ["all_words", "any_words"]
+    assert "retrying relaxed" in capsys.readouterr().err
+
+
+def test_gather_papers_recovers_an_empty_plain_query(monkeypatch, capsys):
+    calls = []
+
+    def fake_search(query, max_results, match):
+        calls.append((query, match))
+        return [] if match == "all_words" else [PAPER_A]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(["rare exact phrase"], 4, 0)
+
+    assert papers == [PAPER_A]
+    assert [match for _, match in calls] == ["all_words", "any_words"]
+    assert "retrying relaxed" in capsys.readouterr().err
+
+
+def test_gather_papers_replaces_a_near_miss_title_with_relaxed_results(
+    monkeypatch, capsys
+):
+    unrelated = Paper(
+        "Unrelated Nets Paper",
+        ["Ann"],
+        "Nothing about generative models.",
+        "http://arxiv.org/abs/9v1",
+    )
+    calls = []
+
+    def fake_search(query, max_results, match):
+        calls.append((query, match))
+        return [unrelated] if match == "all_words" else [PAPER_A]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(
+        ['ti:"Generative Adversarial Nets"'], 4, 0
+    )
+
+    assert papers == [PAPER_A]
+    assert len(calls) == 2
+    assert "retrying relaxed" in capsys.readouterr().err
+
+
+def test_gather_papers_trusts_a_strong_title_match(monkeypatch):
+    exact = Paper(
+        "Graph Attention Networks",
+        ["Ann"],
+        "Graph attention.",
+        "http://arxiv.org/abs/1710.10903v1",
+    )
+    calls = []
+
+    def fake_search(query, max_results, match):
+        calls.append((query, match))
+        return [exact]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(['ti:"Graph Attention Networks"'], 4, 0)
+
+    assert papers == [exact]
+    assert [match for _, match in calls] == ["all_words"]
 
 
 def test_plain_text_strips_bold_and_italic():

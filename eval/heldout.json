@@ -1,0 +1,50 @@
+[
+  {
+    "id": "lora",
+    "question": "How does low-rank adaptation fine-tune large language models?",
+    "expected": ["2106.09685"],
+    "notes": "LoRA freezes the base weights and learns low-rank updates."
+  },
+  {
+    "id": "chain-of-thought",
+    "question": "Why does chain-of-thought prompting improve reasoning in language models?",
+    "expected": ["2201.11903"],
+    "notes": "Chain-of-thought prompting elicits intermediate reasoning steps."
+  },
+  {
+    "id": "clip",
+    "question": "How does CLIP learn visual representations from natural language supervision?",
+    "expected": ["2103.00020"],
+    "notes": "CLIP trains an image and text encoder with a contrastive objective."
+  },
+  {
+    "id": "batch-normalization",
+    "question": "How does batch normalization stabilize deep network training?",
+    "expected": ["1502.03167"],
+    "notes": "BatchNorm normalizes layer inputs per mini-batch."
+  },
+  {
+    "id": "dropout",
+    "question": "How does dropout reduce overfitting in neural networks?",
+    "expected": ["1207.0580"],
+    "notes": "Dropout randomly drops units during training."
+  },
+  {
+    "id": "whisper",
+    "question": "How does Whisper train a speech recognition model on weak supervision?",
+    "expected": ["2212.04356"],
+    "notes": "Whisper trains on large-scale weakly supervised audio transcripts."
+  },
+  {
+    "id": "bert",
+    "question": "How does BERT pretrain bidirectional representations from unlabeled text?",
+    "expected": ["1810.04805"],
+    "notes": "BERT uses masked-language-model and next-sentence pretraining."
+  },
+  {
+    "id": "gpt-3",
+    "question": "How does few-shot prompting work in GPT-3?",
+    "expected": ["2005.14165"],
+    "notes": "GPT-3 is evaluated in zero-, one-, and few-shot settings."
+  }
+]

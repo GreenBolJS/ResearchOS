@@ -42,7 +42,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/` | No database, no migrations |
-| Tests | `pytest` | 195 tests, no network or API key needed |
+| Tests | `pytest` | 211 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
 Dependencies (`requirements.txt`): `python-dotenv`, `pytest`, `requests`, `pypdf`,
@@ -59,7 +59,8 @@ Five CLI capabilities, all in `researchos/main.py`:
 3. **Summarize** papers with Groq (cached per paper).
 4. **Ask** a research question (`--ask`) with optional full-text excerpts,
    verified evidence display, run logging, and interactive follow-ups.
-5. **Evaluate** retrieval and citation quality over `eval/questions.json`.
+5. **Evaluate** generated-query retrieval and citation quality over `eval/questions.json`
+   (dev) and `eval/heldout.json` (held-out).
 
 ## 5. Architecture at a glance
 
@@ -91,7 +92,7 @@ Details: `docs/ARCHITECTURE.md` and `docs/DATA_FLOW.md`.
 | Term | Meaning |
 |---|---|
 | **Paper** | Immutable record: title, authors, abstract, arXiv abstract URL. No PDF field. |
-| **Query phrase** | 3–6 word arXiv search phrase generated for `--ask`; may be a complete-title `ti:` field query for a landmark paper. |
+| **Query phrase** | A short arXiv search phrase generated for `--ask` (up to five per question); may be a complete-title `ti:` field query for a landmark paper. |
 | **Source** | A retrieved paper, numbered in the prompt and in the answer. |
 | **Chunk** | A section-tagged ~1,000-character piece of a paper's full text; the unit the hybrid ranker scores. |
 | **Claim line** | A line of the answer containing at least one citation marker. |
@@ -100,7 +101,7 @@ Details: `docs/ARCHITECTURE.md` and `docs/DATA_FLOW.md`.
 | **Result** | Final verdict after code verifies each quote appears in the cited source. |
 | **Session** | A first question plus loaded papers/excerpts, reused by follow-ups. |
 | **Run log** | JSON snapshot of one `--ask` run in `data/runs/`. |
-| **Golden set** | `eval/questions.json`: question, expected arXiv IDs, optional fixed queries. |
+| **Golden set** | `eval/questions.json`: question and expected arXiv IDs (no tuned queries). `eval/heldout.json` is the disjoint check set. |
 
 Verdict precedence (implemented in `agents/citations.py`):
 
@@ -126,8 +127,8 @@ Caches are keyed by arXiv ID; delete a file to regenerate it. See
 
 `researchos/config.py` loads `.env` at import time and exposes paths plus:
 
-- `GROQ_API_KEY` — required for `--ask`, `--summarize`, and evaluation modes that
-  call the LLM (`--answers`, `--generated-queries`, or questions without fixed queries).
+- `GROQ_API_KEY` — required for `--ask`, `--summarize`, and evaluation (generated
+  queries are the default; `--answers` always uses them).
 - `GROQ_MODEL` — required for the same; the project does not pin a default model.
 
 Use `.env.example` as the template. Never commit `.env`.

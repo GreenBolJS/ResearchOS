@@ -93,26 +93,30 @@ python -m researchos.evaluation [options]
 | `--per-query` | 4 | Results per search phrase |
 | `--delay` | 5.0 | Seconds between arXiv searches |
 | `--limit` | 0 (all) | Evaluate only the first N questions |
+| `--top-k` | 10 | Retrieval budget for recall@k/MRR/nDCG; 0 means all |
 | `--answers` | off | Run the full answer pipeline and read verdicts and answer coverage from logs |
-| `--generated-queries` | off | Use LLM queries even when fixed queries exist |
+| `--fixed-queries` | off | Use `queries` stored in a custom question file (offline diagnostic only) |
+| `--generated-queries` | off | Deprecated no-op; generated queries are now the default |
 | `--full-text` | off | With `--answers`: include excerpts |
 
 Exit codes: 0 if every question completed, 1 if credentials are missing, the file is
-invalid, there are no questions, or any question errored.
+invalid, there are no questions, or any question errored, 2 if `--fixed-queries` and
+`--generated-queries` are both passed.
 
-Credentials are required only when the run will call the LLM: `--answers`,
-`--generated-queries`, or any selected question without fixed queries. Fixed-query
-retrieval evaluation runs without them.
+Generated queries are the default because they are the path `--ask` uses. Credentials
+are therefore required unless `--fixed-queries` is used with a file that stores a query
+list for every selected question.
 
 ## 3. Environment contract
 
 | Variable | Required for | Notes |
 |---|---|---|
-| `GROQ_API_KEY` | `--ask`, `--summarize`, evaluation modes that call the LLM (`--answers`, `--generated-queries`, or questions without fixed queries) | Read from `.env` at import time |
+| `GROQ_API_KEY` | `--ask`, `--summarize`, and evaluation (generated queries are the default; `--answers` always uses them) | Read from `.env` at import time |
 | `GROQ_MODEL` | same | Free-text model identifier; no default |
 
 A missing value produces exit 1 with a message naming both variables when the selected
-mode needs the LLM. Fixed-query retrieval evaluation does not read either variable.
+mode needs the LLM. The explicit `--fixed-queries` diagnostic does not read either
+variable.
 
 ## 4. On-disk interface
 

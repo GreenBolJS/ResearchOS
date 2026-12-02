@@ -10,199 +10,108 @@
       "2305.15811",
       "2008.12578"
     ],
-    "notes": "The six methods cited in the Step 14 run.",
-    "queries": [
-      "over-smoothing graph neural networks",
-      "over-smoothing GNN residual",
-      "over-smoothing graph neural regularization"
-    ]
+    "notes": "Representative residual, deep-supervision, topology, and regularization methods."
   },
   {
     "id": "residual-connections",
     "question": "How do residual connections affect over-smoothing in deep graph neural networks?",
     "expected": ["2205.15127"],
-    "notes": "UDGNN studies residual connections from a path-decomposition view.",
-    "queries": [
-      "residual connections over-smoothing GNN",
-      "deep residual over-smoothing graph",
-      "residual over-smoothing GNNs"
-    ]
+    "notes": "UDGNN studies residual connections from a path-decomposition view."
   },
   {
     "id": "deep-supervision",
     "question": "How does deep supervision address over-smoothing in graph neural networks?",
     "expected": ["2202.12508"],
-    "notes": "DSGNN trains representations at all layers.",
-    "queries": [
-      "over-smoothing GNN",
-      "deep supervision over-smoothing GNN",
-      "deep supervision over smoothing GNN"
-    ]
+    "notes": "DSGNN trains representations at all layers."
   },
   {
     "id": "topology",
     "question": "What is the role of graph topology in over-smoothing?",
     "expected": ["1909.03211", "2304.07014"],
-    "notes": "MADReg/AdaGraph and AGNN both act on graph structure.",
-    "queries": [
-      "graph topology over-smoothing",
-      "graph topology oversmoothing effect",
-      "graph topology over-smoothing connectivity"
-    ]
+    "notes": "MADReg/AdaGraph and AGNN both act on graph structure."
   },
   {
     "id": "gradient-regularization",
     "question": "How can gradient regularization reduce over-smoothing?",
     "expected": ["2305.15811"],
-    "notes": "Grug regularizes gradients from messages and node features.",
-    "queries": [
-      "gradient regularization over-smoothing",
-      "gradient regularization reduces over-smoothing",
-      "gradient regularization mitigates over-smoothing"
-    ]
+    "notes": "Grug regularizes gradients from messages and node features."
   },
   {
     "id": "dropnode",
     "question": "What is DropNode and how does it mitigate over-smoothing?",
     "expected": ["2008.12578"],
-    "notes": "DropNode discards part of the graph during training.",
-    "queries": [
-      "DropNode over-smoothing",
-      "DropNode regularization GNN",
-      "DropNode graph neural network"
-    ]
+    "notes": "DropNode discards part of the graph during training."
   },
   {
     "id": "anderson-localization",
     "question": "What is the Anderson localization perspective on over-smoothing?",
     "expected": ["2507.05263"],
-    "notes": "Recent analysis paper connecting over-smoothing to disordered systems.",
-    "queries": [
-      "over-smoothing Anderson localization",
-      "Anderson localization over-smoothing GNN",
-      "over-smoothing Anderson localization theory"
-    ]
+    "notes": "Recent analysis paper connecting over-smoothing to disordered systems."
   },
   {
     "id": "gnn-architectures",
     "question": "What are the main graph neural network architectures?",
     "expected": ["1609.02907", "1710.10903", "1812.08434", "1706.02216"],
-    "notes": "GCN, GAT, GIN, and GraphSAGE.",
-    "queries": [
-      "graph convolutional networks",
-      "graph attention networks",
-      "graph isomorphism networks",
-      "GraphSAGE inductive representation learning"
-    ]
+    "notes": "GCN, GAT, GIN, and GraphSAGE."
   },
   {
     "id": "graph-attention",
     "question": "How do graph attention networks aggregate information from neighbors?",
     "expected": ["1710.10903"],
-    "notes": "The original GAT paper.",
-    "queries": [
-      "graph attention networks",
-      "graph attention neighbor aggregation",
-      "GAT aggregation mechanism"
-    ]
+    "notes": "The original GAT paper."
   },
   {
     "id": "deep-gnn-limits",
     "question": "Why do deep graph neural networks perform worse than shallow ones?",
     "expected": ["2205.15127", "2507.05263", "1909.03211"],
-    "notes": "Residual-path, localization, and topological explanations.",
-    "queries": [
-      "deep graph neural networks over-smoothing",
-      "over-smoothing deep GNN",
-      "over-smoothing theoretical analysis"
-    ]
+    "notes": "Residual-path, localization, and topological explanations."
   },
   {
     "id": "transformer-architecture",
     "question": "What is the transformer architecture and why does self-attention matter?",
     "expected": ["1706.03762"],
-    "notes": "The original transformer paper.",
-    "queries": [
-      "sequence transduction attention mechanisms transformer",
-      "transformer self-attention architecture",
-      "transformer sequence transduction"
-    ]
+    "notes": "The original transformer paper."
   },
   {
     "id": "retrieval-augmented-generation",
     "question": "How does retrieval-augmented generation combine search with language models?",
     "expected": ["2005.11401"],
-    "notes": "RAG pairs a parametric generator with a non-parametric document index.",
-    "queries": [
-      "retrieval-augmented generation knowledge-intensive NLP",
-      "retrieval augmented generation language models",
-      "retrieval-augmented generation knowledge intensive tasks"
-    ]
+    "notes": "RAG pairs a parametric generator with a non-parametric document index."
   },
   {
     "id": "rlhf-alignment",
     "question": "How is reinforcement learning from human feedback used to align language models?",
     "expected": ["2203.02155"],
-    "notes": "InstructGPT trains on human preference rankings.",
-    "queries": [
-      "training language models human feedback",
-      "reinforcement learning human feedback language models",
-      "training language models follow instructions"
-    ]
+    "notes": "InstructGPT trains on human preference rankings."
   },
   {
     "id": "proximal-policy-optimization",
     "question": "What is proximal policy optimization and why is it stable?",
     "expected": ["1707.06347"],
-    "notes": "PPO clips the policy update to avoid destructive steps.",
-    "queries": [
-      "proximal policy optimization",
-      "proximal policy optimization algorithms",
-      "policy optimization clipped objective"
-    ]
+    "notes": "PPO clips the policy update to avoid destructive steps."
   },
   {
     "id": "deep-q-networks",
     "question": "How did deep Q-networks learn to play Atari games?",
     "expected": ["1312.5602"],
-    "notes": "The DQN paper that learned control directly from pixels.",
-    "queries": [
-      "playing atari deep reinforcement learning",
-      "deep reinforcement learning atari",
-      "q-learning convolutional neural network"
-    ]
+    "notes": "The DQN paper that learned control directly from pixels."
   },
   {
     "id": "vision-transformers",
     "question": "How do vision transformers process images?",
     "expected": ["2010.11929"],
-    "notes": "ViT splits an image into patches and applies a transformer.",
-    "queries": [
-      "image is worth 16x16 words",
-      "vision transformer image recognition",
-      "transformer image classification"
-    ]
+    "notes": "ViT splits an image into patches and applies a transformer."
   },
   {
     "id": "diffusion-models",
     "question": "How do denoising diffusion models generate images?",
     "expected": ["2006.11239"],
-    "notes": "DDPM learns to reverse a gradual noising process.",
-    "queries": [
-      "denoising diffusion probabilistic models",
-      "diffusion models image generation",
-      "denoising diffusion image synthesis"
-    ]
+    "notes": "DDPM learns to reverse a gradual noising process."
   },
   {
     "id": "generative-adversarial-networks",
     "question": "How do generative adversarial networks train a generator and discriminator?",
     "expected": ["1406.2661"],
-    "notes": "The original GAN paper frames training as a minimax game.",
-    "queries": [
-      "generative adversarial networks",
-      "framework estimating generative models adversarial process",
-      "generator discriminator minimax game"
-    ]
+    "notes": "The original GAN paper frames training as a minimax game."
   }
 ]

@@ -17,7 +17,7 @@ from researchos.agents.citations import (
     strip_citations,
     summarize_verdicts,
 )
-from researchos.ingestion.arxiv_client import search_arxiv
+from researchos.ingestion.arxiv_client import STOPWORDS, search_arxiv
 from researchos.ingestion.pdf_downloader import download_pdf
 from researchos.llm.groq_client import LLMError, complete
 from researchos.models import Paper
@@ -26,7 +26,31 @@ from researchos.processing.passages import keyword_score, keywords
 from researchos.processing.pdf_text import extract_text
 from researchos.storage.run_store import ResearchRun, save_run
 
-MAX_QUERIES = 3
+MAX_QUERIES = 5
+RECOVERY_FETCH = 10
+TITLE_MATCH_THRESHOLD = 0.75
+QUERY_STOPWORDS = STOPWORDS | {
+    "are",
+    "be",
+    "been",
+    "can",
+    "could",
+    "did",
+    "do",
+    "does",
+    "how",
+    "is",
+    "main",
+    "should",
+    "use",
+    "used",
+    "using",
+    "was",
+    "were",
+    "what",
+    "why",
+    "would",
+}
 FULL_TEXT_PAPERS = 5
 PASSAGES_PER_PAPER = 3
 PASSAGE_CHARS = 1000
@@ -34,26 +58,33 @@ PASSAGE_OVERLAP = 150
 MAX_HISTORY_TURNS = 2
 
 QUERY_SYSTEM_PROMPT = (
-    "You turn a research question into arXiv search phrases. Reply with 3 "
+    "You turn a research question into arXiv search phrases. Reply with 3 to 5 "
     "phrases, one per line, with no numbering or explanation. "
-    "Each phrase is searched in title/abstract with AND: every word must "
+    "Each plain phrase is searched in title/abstract with AND: every word must "
     "appear in the paper, so use words that relevant papers actually use. "
-    "Keep each phrase to 3-6 words and include the core topic in every phrase. "
+    "Keep each plain phrase to 3-6 words and include the core topic in every "
+    "phrase. "
     "Use this mix: (1) one broad topic phrase; (2) one phrase naming the "
     "specific task, mechanism, or setting rather than just the topic (for "
-    "example 'sequence transduction attention' rather than 'transformer "
-    "architecture'); (3) if the question is about a well-known paper or "
+    "example 'protein structure prediction' rather than 'biology model'); "
+    "(3) if the question is about a well-known paper or "
     "method and you know its exact title or first author, target it with an "
     "arXiv field query. Use the complete title when you know it, because a "
-    "partial title can be too common: ti:\"retrieval-augmented generation\" "
-    "matches many newer papers, while the full title plus a distinctive task "
-    "word finds the original. For example ti:\"attention is all you need\" "
-    "or au:vaswani. If you are not sure of the exact title or author, use "
-    "another specific phrase; never invent titles or authors. "
+    "partial title can be too common: a short quoted phrase matches many newer "
+    "papers, while the full title plus a distinctive task word finds the "
+    "original. For example ti:\"the complete paper title\" or au:\"first "
+    "author\". "
+    "If the question asks for several papers, methods, or architectures (for "
+    "example 'main protein folding methods' or 'main compiler optimization "
+    "approaches'), use one ti: query for each well-known paper you can name, "
+    "up to three "
+    "title queries, plus at least one broad plain phrase. Do not spend two "
+    "queries on the same paper. "
+    "If you are not sure of the exact title or author, use another specific "
+    "plain phrase; never invent titles or authors. "
     "Avoid question words such as 'importance', 'matter', or 'why', and "
-    "generic filler such as 'search' when a technical term exists (for "
-    "example 'knowledge-intensive NLP'). Use the spelling authors use (for "
-    "example 'over-smoothing GNN')."
+    "generic filler such as 'search' when a technical term exists. Use the "
+    "spelling authors use, including an established hyphenated compound."
 )
 
 ANSWER_SYSTEM_PROMPT = (
@@ -137,16 +168,120 @@ class ResearchSession:
     passage_scores: list[dict] = field(default_factory=list)
 
 
+def _content_words(text: str) -> list[str]:
+    """Return lower-case content words, dropping field prefixes and stopwords."""
+    text = re.sub(r"\b(?:au|ti|abs):", " ", text).replace('"', " ")
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9.+\-]*", text)
+    return [word.lower() for word in words if word.lower() not in QUERY_STOPWORDS]
+
+
+def _normal_form(word: str) -> str:
+    """Fold case, hyphens, and a trailing plural 's' for query comparison."""
+    word = word.lower().replace("-", "")
+    if len(word) > 4 and word.endswith("s"):
+        word = word[:-1]
+    return word
+
+
+def _word_set(text: str) -> set[str]:
+    return {_normal_form(word) for word in _content_words(text)}
+
+
+def _has_field(query: str) -> bool:
+    return re.search(r"\b(?:au|ti|abs):", query) is not None
+
+
+def _is_title_query(query: str) -> bool:
+    return re.search(r"\bti:", query) is not None
+
+
+def _query_key(query: str) -> str:
+    """Key used to drop near-duplicate phrases that differ only by plurals."""
+    fields = tuple(sorted(re.findall(r"\b(au|ti|abs):", query.lower())))
+    return "|".join(fields) + ":" + " ".join(
+        _normal_form(word) for word in _content_words(query)
+    )
+
+
+def relax_query(query: str) -> str:
+    """Turn a failed field/title query into plain content words.
+
+    The relaxed form is searched with OR semantics, so one misremembered word
+    does not force a zero-result query.
+    """
+    return " ".join(_content_words(query)[:8])
+
+
+def _title_coverage(query: str, paper: Paper) -> float:
+    """Fraction of the query's words that appear in the paper's title."""
+    wanted = _word_set(query)
+    if not wanted:
+        return 0.0
+    return len(wanted & _word_set(paper.title)) / len(wanted)
+
+
+def _overlap_score(query: str, paper: Paper) -> float:
+    """Rank relaxed results by title/abstract coverage of the original query."""
+    wanted = _word_set(query)
+    if not wanted:
+        return 0.0
+    title_hits = len(wanted & _word_set(paper.title))
+    abstract_hits = len(wanted & _word_set(paper.abstract))
+    phrase = query.replace('"', "").strip().lower()
+    exact = 1.0 if phrase and phrase in f"{paper.title} {paper.abstract}".lower() else 0.0
+    return 2.0 * title_hits + abstract_hits + exact
+
+
+def _needs_recovery(query: str, papers: list[Paper]) -> bool:
+    """True when a query produced nothing or only a weak title match."""
+    if not papers:
+        return True
+    if _is_title_query(query):
+        return max(_title_coverage(query, paper) for paper in papers) < (
+            TITLE_MATCH_THRESHOLD
+        )
+    return False
+
+
+def _search_one_query(search, query: str, per_query: int) -> list[Paper]:
+    """Search one phrase, retrying a failed/weak title query with OR semantics.
+
+    A title query is only trusted when a result title contains most of its
+    words. Otherwise (a misremembered title, or a plural that arXiv does not
+    fold) the query is relaxed to its content words and the best relaxed
+    results by title/abstract coverage replace the weak ones.
+    """
+    papers = search(query, per_query, "all_words")
+    if not _needs_recovery(query, papers):
+        return papers
+    relaxed = relax_query(query)
+    if not relaxed:
+        return papers
+    print(f"  weak or empty match; retrying relaxed: {relaxed}", file=sys.stderr)
+    extra = search(relaxed, max(per_query * 2, RECOVERY_FETCH), "any_words")
+    if not extra:
+        return papers
+    return sorted(extra, key=lambda paper: _overlap_score(query, paper), reverse=True)[
+        :per_query
+    ]
+
+
 def generate_queries(question: str, api_key: str, model: str) -> list[str]:
     """Ask the LLM for short search phrases; fall back to the question itself."""
     reply = complete(QUERY_SYSTEM_PROMPT, question, api_key, model)
     queries: list[str] = []
+    seen: set[str] = set()
     for line in reply.splitlines():
         # Remove list markers like "- ", "* ", "1. " or "2) ", then stray quotes.
         phrase = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip()
         if len(phrase) >= 2 and phrase[0] == phrase[-1] == '"':
             phrase = phrase[1:-1].strip()
-        if phrase and phrase not in queries:
+        phrase = phrase.strip(" ,;")
+        if not phrase:
+            continue
+        key = _query_key(phrase)
+        if key not in seen:
+            seen.add(key)
             queries.append(phrase)
     return queries[:MAX_QUERIES] or [question]
 
@@ -154,16 +289,28 @@ def generate_queries(question: str, api_key: str, model: str) -> list[str]:
 def gather_papers(
     queries: list[str], results_per_query: int, delay: float
 ) -> list[Paper]:
-    """Search arXiv for each query and return unique papers, in order found."""
+    """Search arXiv for each query and return unique papers, in order found.
+
+    Consecutive requests (including recovery requests) are paced by `delay` so
+    query relaxation does not double the request rate.
+    """
     papers: list[Paper] = []
     seen_urls: set[str] = set()
-    for index, query in enumerate(queries):
-        if index > 0:
-            time.sleep(delay)  # be polite to arXiv
+    last_request = [0.0]
+
+    def paced_search(query: str, max_results: int, match: str) -> list[Paper]:
+        if last_request[0] and delay > 0:
+            wait = delay - (time.monotonic() - last_request[0])
+            if wait > 0:
+                time.sleep(wait)
+        try:
+            return search_arxiv(query, max_results=max_results, match=match)
+        finally:
+            last_request[0] = time.monotonic()
+
+    for query in queries:
         print(f"Searching arXiv for: {query}", file=sys.stderr)
-        for paper in search_arxiv(
-            query, max_results=results_per_query, match="all_words"
-        ):
+        for paper in _search_one_query(paced_search, query, results_per_query):
             if paper.url not in seen_urls:
                 seen_urls.add(paper.url)
                 papers.append(paper)

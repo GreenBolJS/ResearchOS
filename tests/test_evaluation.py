@@ -1,4 +1,5 @@
 import json
+import math
 
 import pytest
 
@@ -40,13 +41,65 @@ def test_load_questions_rejects_missing_field(tmp_path):
         evaluation.load_questions(path)
 
 
-def test_golden_set_has_unique_ids_and_fixed_queries():
+def test_golden_set_has_unique_ids_and_no_tuned_queries():
+    # The headline score must exercise the LLM planner that --ask uses, so the
+    # shipped golden set no longer stores human-tuned queries.
     questions = evaluation.load_questions(evaluation.DEFAULT_QUESTIONS)
     assert len(questions) >= 18
     assert len({question.id for question in questions}) == len(questions)
     for question in questions:
-        assert question.queries, f"{question.id} has no fixed queries"
+        assert not question.queries, f"{question.id} still has tuned queries"
         assert question.expected, f"{question.id} has no expected papers"
+
+
+def test_heldout_set_is_disjoint_and_has_no_tuned_queries():
+    dev = evaluation.load_questions(evaluation.DEFAULT_QUESTIONS)
+    heldout = evaluation.load_questions(
+        evaluation.DEFAULT_QUESTIONS.parent / "heldout.json"
+    )
+    assert heldout
+    assert {question.id for question in dev}.isdisjoint(
+        {question.id for question in heldout}
+    )
+    assert {question.question for question in dev}.isdisjoint(
+        {question.question for question in heldout}
+    )
+    for question in heldout:
+        assert not question.queries
+        assert question.expected
+
+
+def test_measure_ranking_reports_recall_mrr_and_ndcg_at_budget():
+    ranking, missing = evaluation.measure_ranking(
+        ("a", "b", "c"),
+        [
+            "http://arxiv.org/abs/xv1",
+            "http://arxiv.org/abs/av1",
+            "http://arxiv.org/abs/yv1",
+            "http://arxiv.org/abs/bv1",
+        ],
+        top_k=3,
+    )
+    assert ranking.found == 2
+    assert ranking.recall == pytest.approx(2 / 3)
+    assert ranking.found_at_k == 1  # c is outside the top 3
+    assert ranking.recall_at_k == pytest.approx(1 / 3)
+    assert ranking.first_rank == 2
+    assert ranking.mrr_at_k == pytest.approx(0.5)
+    ideal = sum(1 / math.log2(rank + 1) for rank in range(1, 4))
+    assert ranking.ndcg_at_k == pytest.approx((1 / math.log2(3)) / ideal)
+    assert missing == ["c"]
+
+
+def test_measure_ranking_with_no_hit_is_zero():
+    ranking, missing = evaluation.measure_ranking(
+        ("a",), ["http://arxiv.org/abs/xv1"], top_k=10
+    )
+    assert ranking.found_at_k == 0
+    assert ranking.first_rank == 0
+    assert ranking.mrr_at_k == 0.0
+    assert ranking.ndcg_at_k == 0.0
+    assert missing == ["a"]
 
 
 def test_measure_recall_reports_hits_and_missing():
@@ -106,7 +159,7 @@ def test_evaluate_question_retrieval_mode(monkeypatch, tmp_path):
     assert result.error == ""
 
 
-def test_evaluate_question_uses_fixed_queries(monkeypatch, tmp_path):
+def test_evaluate_question_uses_fixed_queries_only_when_asked(monkeypatch, tmp_path):
     item = evaluation.EvalQuestion(
         "q1", "Why?", ("2202.12508",), queries=("fixed query",)
     )
@@ -133,11 +186,40 @@ def test_evaluate_question_uses_fixed_queries(monkeypatch, tmp_path):
         answers=False,
         full_text=False,
         log_dir=tmp_path,
+        fixed_queries=True,
     )
 
     assert result.queries == ["fixed query"]
     assert seen["queries"] == ["fixed query"]
     assert calls == []
+
+
+def test_evaluate_question_generates_queries_by_default(monkeypatch, tmp_path):
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508",), queries=("fixed query",)
+    )
+    seen = {}
+
+    def fake_gather(queries, per_query, delay):
+        seen["queries"] = queries
+        return [Paper("P", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")]
+
+    monkeypatch.setattr(evaluation, "generate_queries", lambda *args: ["generated query"])
+    monkeypatch.setattr(evaluation, "gather_papers", fake_gather)
+
+    result = evaluation.evaluate_question(
+        item,
+        "k",
+        "m",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+    )
+
+    assert result.queries == ["generated query"]
+    assert seen["queries"] == ["generated query"]
 
 
 def test_evaluate_question_can_force_generated_queries(monkeypatch, tmp_path):
@@ -379,8 +461,53 @@ def test_main_retrieval_mode_runs_without_credentials(monkeypatch, tmp_path, cap
         ],
     )
 
-    assert evaluation.main(["--file", str(questions), "--delay", "0"]) == 0
+    assert (
+        evaluation.main(
+            ["--file", str(questions), "--delay", "0", "--fixed-queries"]
+        )
+        == 0
+    )
     assert "mean recall: 1.00" in capsys.readouterr().out
+
+
+def test_print_result_reports_budgeted_metrics(capsys):
+    item = evaluation.EvalQuestion("q1", "Why?", ("a", "b", "c"))
+    result = evaluation.EvalResult(
+        question=item,
+        retrieved=12,
+        in_budget=10,
+        top_k=10,
+        found=2,
+        found_at_k=1,
+        first_rank=3,
+        mrr_at_k=1 / 3,
+        ndcg_at_k=0.2,
+    )
+
+    evaluation.print_result(1, 1, result, show_claims=False)
+
+    output = capsys.readouterr().out
+    assert "12 papers (10 in top 10)" in output
+    assert "recall@10: 0.33" in output
+    assert "mrr@10: 0.33" in output
+    assert "first expected paper at rank 3" in output
+
+
+def test_main_fixed_queries_requires_a_query_list(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps([{"id": "q1", "question": "Why?", "expected": ["2202.12508"]}])
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "k")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "m")
+
+    assert (
+        evaluation.main(
+            ["--file", str(questions), "--delay", "0", "--fixed-queries"]
+        )
+        == 1
+    )
+    assert "requires a query list" in capsys.readouterr().err
 
 
 def test_main_requires_credentials_when_a_question_lacks_fixed_queries(
@@ -396,7 +523,9 @@ def test_main_requires_credentials_when_a_question_lacks_fixed_queries(
     monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
 
     assert evaluation.main(["--file", str(questions), "--delay", "0"]) == 1
-    assert "fixed queries" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "generated queries" in err
+    assert "--fixed-queries" in err
 
 
 def test_main_retrieval_mode(monkeypatch, tmp_path, capsys):

@@ -9,9 +9,12 @@ virtual environment and running the CLI. Do not describe it as deployed or hoste
 ## 2. Requirements
 
 - Python 3.10 or newer (audited on 3.14.5).
-- A Groq API key for `--ask`, `--summarize`, and evaluation modes that call the LLM
-  (`--answers`, `--generated-queries`, or questions without fixed queries).
+- A Groq API key for `--ask`, `--summarize`, and evaluation (generated queries are the
+  default; `--answers` always uses them). Only the explicit `--fixed-queries`
+  diagnostic on a custom file avoids the LLM.
 - Outbound HTTPS to `export.arxiv.org`, `arxiv.org` (PDFs), and `api.groq.com`.
+  `export.arxiv.org` can return HTTP 403 for an IP-level robot block; that is reported
+  as a failed question and is not retried.
 - Disk space for PDFs and text under `data/` (grows without limit).
 
 ## 3. Install

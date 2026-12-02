@@ -5,8 +5,11 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## P0 — Do next
 
-No open P0 items. TD-13 closed 2026-12-01: generated-query retrieval on the
-cross-domain subset rose from 1/4 hits to 4/4.
+When arXiv API access returns, record the live generated-query score (dev and held-out).
+TD-27 and TD-28 are implemented and unit-tested, but their acceptance requires a real
+run; on 2026-12-02 every `export.arxiv.org/api/query` request returned HTTP 403, so no
+current score exists. Commands are in `HANDOFF.md` §9. Do not claim an improvement until
+the run is recorded.
 
 ## P1 — Correctness and trust
 
@@ -18,8 +21,10 @@ cross-domain subset rose from 1/4 hits to 4/4.
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-27 | Recover when a `ti:` field query returns no papers (retry the title as plain words) | M | `agents/research_agent.py` | Full-set generated-query hits improve on a recorded run; a misremembered title costs no retrieval slot |
-| TD-28 | Allow more than one field query when a question expects several landmark papers | M | `agents/research_agent.py` | The four multi-expected questions (0/6, 1/2, 1/4, 0/3 today) improve on a recorded run |
+| TD-27 | Recover when a query returns no papers (retry with OR semantics) | M | `agents/research_agent.py` | **Code + tests done 2026-12-02** (empty/weak query retries `any_words`, candidates reranked by coverage). Live acceptance: a recorded generated-query run where a near-miss title costs no retrieval slot. Blocked by arXiv 403. |
+| TD-28 | Allow several field queries when a question expects several landmark papers | M | `agents/research_agent.py` | **Code + tests done 2026-12-02** (up to 5 queries, up to 3 `ti:`). Live acceptance: the four multi-expected questions improve on a recorded run. Blocked by arXiv 403. |
+| TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
+| TD-31 | Re-run the full evaluation and the held-out set with the new budgeted metrics | S | `docs/EVALUATION.md` | Pooled recall, recall@k, MRR@k, nDCG@k recorded with model/date; held-out reported separately |
 | TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
 
 ## P3 — Engineering hygiene
@@ -53,6 +58,13 @@ cross-domain subset rose from 1/4 hits to 4/4.
 
 ## Closed
 
+- 2026-12-02: **ADR-0007 — generated-query evaluation.** The shipped golden set no
+  longer stores tuned queries, and the planner prompt no longer names evaluation papers,
+  so the default score measures the path `--ask` runs. Added 8-question held-out set,
+  `--top-k` recall@k/MRR/nDCG, `any_words` OR query building, code-based recovery for
+  empty/weak title queries, up to 5 planned queries with up to 3 landmark titles, and
+  explicit `ArxivBlockedError` for HTTP 403. 16 tests added (211 total). A live score is
+  pending the arXiv API block; TD-27/TD-28 and TD-31 remain open for that reason.
 - 2026-12-01: Hybrid passage retrieval (ADR-0006) replaced keyword-overlap selection
   with section-tagged chunking plus BM25 + dense scoring over the top 5 papers, and
   `--log` records per-chunk scores. 23 tests added (195 total); live-sampled on two

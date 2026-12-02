@@ -8,6 +8,7 @@ from researchos.models import Paper
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ATOM = "{http://www.w3.org/2005/Atom}"
+USER_AGENT = "ResearchOS/0.1 (local research assistant)"
 RETRY_ATTEMPTS = 4
 RETRY_DELAY_SECONDS = 5.0
 RETRY_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -26,6 +27,10 @@ STOPWORDS = {"a", "an", "and", "for", "in", "of", "on", "the", "to", "with"}
 FIELD_TOKEN = re.compile(
     r'\b(au|ti|abs):(?:"([^"]*)"|([^\s"]*))|"([^"]*)"|([^\s"]+)'
 )
+
+
+class ArxivBlockedError(requests.RequestException):
+    """arXiv returned HTTP 403: an IP-level robot block, not a rate limit."""
 
 
 def _normalize_aliases(text: str) -> str:
@@ -90,15 +95,19 @@ def build_query(query: str, match: str = "phrase") -> str:
     all_words: every word (ignoring stopwords) must appear in the title or
                abstract, in any order. Hyphenated words also try the
                unhyphenated spelling, and common compounds are normalized.
+    any_words: at least one word (ignoring stopwords) must appear. This is the
+               relaxed mode used when an exact query returns nothing or only
+               weak title matches; it trades precision for recall.
 
-    Both modes accept explicit arXiv fields: ``au:`` (author), ``ti:`` (title),
+    All modes accept explicit arXiv fields: ``au:`` (author), ``ti:`` (title),
     and ``abs:`` (abstract). Quote multi-word values, for example
     ``au:"Yoshua Bengio"`` or ``ti:"attention is all you need"``. A query with
     no explicit field keeps the original wrapping behavior.
     """
-    if match not in {"phrase", "all_words"}:
+    if match not in {"phrase", "all_words", "any_words"}:
         raise ValueError(
-            f"Unknown match mode '{match}'. Choose 'phrase' or 'all_words'."
+            f"Unknown match mode '{match}'. Choose 'phrase', 'all_words', or "
+            "'any_words'."
         )
 
     query = re.sub(r"\b(?:au|ti|abs):(?=\s|$)", "", query).strip()
@@ -109,7 +118,8 @@ def build_query(query: str, match: str = "phrase") -> str:
         cleaned = _normalize_aliases(cleaned)
         words = [w for w in cleaned.split() if w.lower() not in STOPWORDS]
         words = words or cleaned.split()
-        return " AND ".join(_word_clause(word) for word in words)
+        joiner = " OR " if match == "any_words" else " AND "
+        return joiner.join(_word_clause(word) for word in words)
 
     tokens = _tokens(query)
     if match == "phrase":
@@ -137,7 +147,11 @@ def build_query(query: str, match: str = "phrase") -> str:
     if plain_words:
         words = [w for w in plain_words if w.lower() not in STOPWORDS]
         words = words or plain_words
-        parts.extend(_word_clause(_normalize_aliases(word)) for word in words)
+        clauses = [_word_clause(_normalize_aliases(word)) for word in words]
+        if match == "any_words" and len(clauses) > 1:
+            parts.append("(" + " OR ".join(clauses) + ")")
+        else:
+            parts.extend(clauses)
     return " AND ".join(parts)
 
 
@@ -183,11 +197,22 @@ def _fetch(params: dict) -> requests.Response:
     for attempt in range(RETRY_ATTEMPTS):
         response = None
         try:
-            response = requests.get(ARXIV_API_URL, params=params, timeout=10)
+            response = requests.get(
+                ARXIV_API_URL,
+                params=params,
+                headers={"User-Agent": USER_AGENT},
+                timeout=10,
+            )
             response.raise_for_status()
             return response
         except requests.HTTPError as error:
             status = error.response.status_code if error.response is not None else None
+            if status == 403:
+                raise ArxivBlockedError(
+                    "arXiv denied the request with HTTP 403. This is an IP-level "
+                    "robot block, not a rate-limit retry; wait before retrying and "
+                    "do not raise the request rate."
+                ) from error
             if status not in RETRY_STATUS_CODES or attempt == RETRY_ATTEMPTS - 1:
                 raise
             response = error.response

@@ -1,156 +1,203 @@
 # ResearchOS — Session Handoff
 
-Handoff date: **2026-12-01**. This is the latest handoff. Read `CURRENT_STATUS.md`
+Handoff date: **2026-12-02**. This is the latest handoff. Read `CURRENT_STATUS.md`
 for the broad picture and `TODO.md` for remaining work.
 
 ## 1. Current objective
 
-Replace raw keyword-overlap passage selection in `researchos/processing/` with a
-two-stage hybrid retrieval pipeline: structure-aware chunks, then BM25 + dense
-embeddings with section weights over the top 5 papers, with per-chunk scores logged.
+Stop the retrieval evaluation from being doped by human-tuned queries, score the
+LLM-generated query path that `--ask` actually runs, then apply genuine retrieval
+improvements and re-measure. No hardcoded or per-question query lists.
 
 ## 2. Work completed
 
-- Added `processing/chunking.py`: `parse_chunks()` splits extracted text at recognized
-  section headings, tags each chunk `abstract`/`method`/`experiments`/`conclusion`/
-  `other`, and cuts sections into ~1,000-character chunks with a 150-character
-  word-aligned overlap. References are stripped first.
-- Added `processing/hybrid.py`: `hybrid_passages()` scores every chunk of the top 5
-  papers together with `0.5·BM25_norm + 0.5·max(0, cos)` times a section multiplier
-  (method 1.30, experiments 1.25, conclusion 1.05, other 1.00), returning the best 3
-  chunks per paper plus a `ScoredChunk` row for every chunk scored.
-- `agents/research_agent.py`: `FULL_TEXT_PAPERS` 2 → 5, passages 800 → 1,000 characters,
-  `load_excerpts()` now returns `(excerpts, score rows)` and injects an optional
-  embedder; `start_session()` stores the rows on the session.
-- `storage/run_store.py`: `ResearchRun.passage_scores` is serialized, so `--log` records
-  `bm25`, `dense`, `section_multiplier`, final `score`, section, heading, and a
-  120-character preview for every chunk.
-- Dependencies added to `requirements.txt`: `rank-bm25>=0.2`, `sentence-transformers>=3.0`
-  (installed: rank-bm25 0.2.2, sentence-transformers 6.3.0, torch 2.15.0, numpy 2.5.5).
-- Wrote ADR-0006 for the pipeline, the dependency decision, the degradation path, and
-  the prompt/log size consequences.
-- 23 new tests (195 total): `tests/test_chunking.py` (9), `tests/test_hybrid.py` (12),
-  plus two in `tests/test_research_agent.py` for the 5-paper limit and per-chunk logging.
-  An autouse fixture injects a fake embedder, so the suite never loads weights.
-- Verified the pipeline live on two real extracted texts with real model weights (see
-  below), which also exposed a heading-heuristic limit on one survey PDF.
+- **Removed the tuning leak (ADR-0007).** `researchos/evaluation.py` used to read
+  `queries` from `eval/questions.json` by default. Those 18 query lists had been tuned
+  against the expected papers. Generated queries are now the default;
+  `--fixed-queries` is an explicit offline diagnostic; `--generated-queries` is a
+  deprecated no-op kept for CLI compatibility.
+- **Removed prompt leakage.** The planner prompt used `ti:"attention is all you need"`
+  and `ti:"retrieval-augmented generation"` as examples and used GNN/transformer
+  phrasing from the golden set. It now uses domain-neutral examples. A test asserts that
+  no evaluation topic appears in the prompt.
+- **Removed the tuned query arrays** from `eval/questions.json`; the loader still accepts
+  `queries` so custom diagnostic files keep working. A test asserts the shipped dev set
+  has none.
+- **Added a disjoint held-out set**, `eval/heldout.json`: 8 questions (LoRA,
+  chain-of-thought, CLIP, batch normalization, dropout, Whisper, BERT, GPT-3). Tests
+  assert disjoint IDs/questions and no tuned queries.
+- **Real retrieval improvements** in `agents/research_agent.py`:
+  - up to 5 planned queries, up to 3 complete-title `ti:` queries for multi-paper
+    questions, dedupe across singular/plural and field-equivalent repeats;
+  - `relax_query()` turns a failed query into plain content words;
+  - `_needs_recovery()` triggers on an empty result or a `ti:` result whose best title
+    coverage is below `TITLE_MATCH_THRESHOLD`;
+  - the relaxed query is searched with `match="any_words"` (OR), and candidates are
+    reranked by title/abstract coverage before replacing the weak set;
+  - `gather_papers()` paces every request, including recovery, by `--delay`.
+- **arXiv client (`ingestion/arxiv_client.py`)**: added `match="any_words"`, a
+  `User-Agent` header, and `ArxivBlockedError` for HTTP 403 (not retried as a 429).
+- **Evaluation metrics (`evaluation.py`)**: `Ranking` + `measure_ranking()` compute
+  pooled recall, recall@k, MRR@k, and binary nDCG@k. `--top-k` defaults to 10. The
+  per-question and summary output print all of them. Precision is intentionally absent
+  because the expected lists are incomplete qrels.
+- **Tests**: 16 new tests (211 total). They cover `any_words` construction, the 403
+  path, generated-by-default vs `--fixed-queries`, the tuned-query-free dev set, held-out
+  disjointness, ranking arithmetic, 5-query planning, plural dedupe, and three recovery
+  scenarios (empty title, near-miss title, strong title no retry).
+- **Docs**: rewrote `docs/EVALUATION.md`, updated `README.md`, `docs/API_SPEC.md`,
+  `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`, `docs/TESTING.md`,
+  `docs/KNOWN_ISSUES.md`, `docs/DEPLOYMENT.md`, `docs/DECISIONS/README.md`,
+  `context.md`, `IMPLEMENTATION_PLAN.md`, `CURRENT_STATUS.md`, `TODO.md`, `CHANGELOG.md`,
+  and added `docs/DECISIONS/ADR-0007-generated-query-evaluation.md`.
 
 ## 3. Files modified in this session
 
-- `researchos/processing/chunking.py` — new.
-- `researchos/processing/hybrid.py` — new.
-- `researchos/agents/research_agent.py` — constants, imports, `load_excerpts` signature
-  and body, session field, run-log wiring.
-- `researchos/storage/run_store.py` — `passage_scores` field and serialization.
-- `requirements.txt` — two new dependencies.
-- `tests/test_chunking.py`, `tests/test_hybrid.py` — new.
-- `tests/test_research_agent.py` — fake-embedder fixture, 5-paper test, log-scores test.
-- `docs/DECISIONS/ADR-0006-hybrid-passage-retrieval.md` — new.
-- `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`, `docs/DATABASE_SCHEMA.md`,
-  `docs/API_SPEC.md`, `docs/TESTING.md`, `docs/KNOWN_ISSUES.md` (`KI-06`, `KI-07`,
-  new `KI-26`, `KI-27`), `docs/DEPLOYMENT.md` — updated for the new pipeline and schema.
-- `CURRENT_STATUS.md`, `CHANGELOG.md`, `TODO.md`, `README.md`, `context.md`,
-  `HANDOFF.md` — status, history, setup, and handoff.
+- `researchos/evaluation.py` — generated-query default, `--fixed-queries`,
+  `--top-k`, `Ranking`/`measure_ranking`, budgeted output, credential rules.
+- `researchos/agents/research_agent.py` — `MAX_QUERIES=5`, planner prompt,
+  `relax_query`, coverage/overlap scoring, recovery, pacing, requested-query dedupe.
+- `researchos/ingestion/arxiv_client.py` — `any_words`, `USER_AGENT`,
+  `ArxivBlockedError`.
+- `tests/test_evaluation.py`, `tests/test_research_agent.py`,
+  `tests/test_arxiv_client.py` — updated fakes and new coverage.
+- `eval/questions.json` — removed stored queries.
+- `eval/heldout.json` — new.
+- `docs/DECISIONS/ADR-0007-generated-query-evaluation.md` — new.
+- `docs/EVALUATION.md` — rewritten for the new default, metrics, and blockers.
+- `README.md`, `docs/API_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`,
+  `docs/TESTING.md`, `docs/KNOWN_ISSUES.md`, `docs/DEPLOYMENT.md`,
+  `docs/DECISIONS/README.md`, `context.md`, `IMPLEMENTATION_PLAN.md`,
+  `CURRENT_STATUS.md`, `TODO.md`, `CHANGELOG.md`, `HANDOFF.md` — updated.
+- A temp planner script was written to `/tmp/planner_check.py`; it is not part of the
+  repository.
 
-Nothing was deleted. No CLI flag, JSON field, or existing function signature was
-removed; `load_excerpts()` gained an optional argument and a tuple return, and its only
-caller was updated.
+The ADR-0006 hybrid retrieval work is now committed at `bdb9058`. Everything listed
+above is **uncommitted** in the working tree. Nothing was pushed.
 
 ## 4. Current implementation state
 
-- The pipeline is complete and working: chunk → score → select → log.
-- `best_passages()` in `processing/passages.py` is now unused by `--ask` but still
-  exported and tested. Removing it is TD-30; do not delete it without checking
-  `docs/API_SPEC.md` and `tests/test_passages.py`.
-- The change is **uncommitted** in the working tree (15 modified files + 3 new).
-- Nothing was pushed or deployed.
+- `--ask` and `--answers` were already using generated queries; now retrieval-only
+  evaluation does too. The default evaluation is honest relative to the product path.
+- Query recovery and multi-title planning are implemented and unit-tested. They have
+  **not** produced a live retrieval score because arXiv blocked the API on this date.
+- The old `13/18 hits, mean recall 0.65` baseline is still the last real generated-query
+  measurement. Do not claim the recovery work improved it without a new run.
+- No existing CLI flag, JSON field, or function signature was removed. `evaluate_question`
+  gained keyword arguments with defaults; `requires_llm` gained a `fixed_queries`
+  argument with a default.
+- `docs/EVALUATION.md` labels all pre-2026-12-02 numbers as historical and not
+  comparable to the new metrics.
 
 ## 5. Live results
 
-### Hybrid selection sample (2026-12-01, 17:50 local)
+### Planner check (2026-12-02, Groq live, no arXiv)
 
-Real `all-MiniLM-L6-v2` weights, two extracted texts already on disk (`1911.08941`,
-`2506.22084`), question "How does deep supervision address over-smoothing in graph
-neural networks?", 3 chunks per paper, 1,000 characters.
+`generate_queries()` on all 18 dev questions with `openai/gpt-oss-120b`, exit 0.
 
-| Observation | Value |
+| Observation | Result |
 |---|---|
-| Chunks scored | 80 |
-| `1911.08941` chunks | 51: abstract 1, method 9, experiments 5, conclusion 1, other 35 |
-| `1911.08941` selections | introduction (other) + method + experiments |
-| Top hybrid score | `0.9285` (`bm25=1.000`, `dense=0.486`, multiplier `1.25`) |
-| `2506.22084` behaviour | bold list items (`non-linear activation`) read as headings → chunks tagged `other` |
+| Queries per question | 4–5 (18/18) |
+| Questions with a `ti:` query | 16/18 |
+| Multiple title queries | 5 questions planned 2 `ti:` clauses: `over-smoothing-approaches`, `residual-connections`, `gnn-architectures`, `deep-gnn-limits`, `deep-q-networks` |
+| Near-miss titles | `ti:"Generative Adversarial Nets"` (arXiv title ends `Networks`), `ti:"Deep Supervision for Graph Neural Networks"` (likely not the real title) |
 
-Model load and encoding succeeded; the degradation path was exercised only by tests
-(`FailingEmbedder`), not by a live offline run.
+The near-miss titles are the reason recovery exists. Full output is in
+`/tmp/planner-dev.txt` on this machine; temp files may disappear.
 
-### Earlier measurements (already recorded, do not redo)
+### arXiv API block (2026-12-02)
 
-- Full-set generated-query retrieval: 13/18 hits, mean recall 0.65 (fixed: 18/18, 0.88).
-- Cross-domain generated-query retrieval after the planner rewrite: 4/4, mean recall 1.00.
-- Retrieval depth 4 vs 8: both 4/4 on the cross-domain subset; default stays 4.
+The evaluator run failed all 18 questions with HTTP 403; exit 1. That log was
+`/tmp/researchos-before.txt`. Direct checks:
+
+| Check | Result |
+|---|---|
+| `export.arxiv.org/api/query` | 403 |
+| browser UA + Atom `Accept` + `Accept-Language` | 403 |
+| IPv6 | 403 |
+| HTTP URL with `-L` | 403 |
+| `export.arxiv.org/pdf/1706.03762` | 200 |
+| `arxiv.org/abs/1706.03762` | 200 |
+| `export.arxiv.org/oai2` | 301 → `oaipmh.arxiv.org`, 200 |
+
+Conclusion: an IP-level robot block on the API path, not a rate limit and not caused by
+these changes. No retrieval score exists for 2026-12-02.
 
 ## 6. Tests executed and actual results
 
 | Command | Result |
 |---|---|
-| `venv/bin/python -m pytest -q` | **195 passed in 0.14 s**, exit 0 |
-| `grep -c '^def test_' tests/*.py` | 195 test functions in 15 files |
+| `venv/bin/python -m pytest -q` | **211 passed in 0.14 s**, exit 0 (run several times after the edits) |
+| `grep -c '^def test_' tests/*.py` | 211 test functions in 15 files |
 
-The suite is offline: no network, no API key, and no model download.
+The suite is offline: no network, no API key, and no embedding-model download.
 
 ## 7. Outstanding failures
 
-None.
+- No live retrieval score: `export.arxiv.org` returns 403 from this network.
+- TD-27 and TD-28 are implemented and tested, but their acceptance says "on a recorded
+  run"; they remain open until arXiv is reachable.
+- TD-25 (`--summarize`, end-to-end `--ask --full-text`) remains unverified live.
+- No `--answers` run has used the new generated-query default.
 
 ## 8. Known limitations
 
-1. `--ask --full-text` has not been run end to end (PDF download + LLM) with the new
-   pipeline; only the selection stage is sampled (TD-25).
-2. Heading detection is unchanged and line-based; bold list items can be mistaken for
-   headings, which mis-tags chunks on some PDFs (KI-07).
-3. The top 5 papers can add ~15,000 characters of excerpts to the answer prompt
-   (previously ~4,800), and `--full-text` now imports `torch` and downloads a ~90 MB
-   model on first use.
-4. Without the model, ranking silently drops to BM25 + section weights (warns on stderr).
-5. Embeddings are recomputed every run; there is no chunk-embedding cache (TD-29).
-6. `best_passages()` is dead code in the `--ask` path (TD-30).
-7. `--summarize` remains unverified live.
+1. The expected-ID lists are a sample, not exhaustive qrels; recall is a lower bound and
+   precision is deliberately not reported (KI-28).
+2. Generated queries vary at temperature 0.2; a run is a sample, not a benchmark.
+3. Query recovery can add noise; it is visible in the printed queries and missing IDs,
+   but there is no LLM relevance judge to filter relaxed results.
+4. The held-out set has never been run; running it repeatedly and tuning on it would
+   destroy its purpose.
+5. The planner still emits near-miss titles for papers it half-remembers; recovery is a
+   mitigation, not exact-title knowledge.
+6. `--answers` and the citation checker remain self-judging and expensive.
+7. `--full-text` imports `torch` and downloads a ~90 MB model on first use; without it,
+   ranking degrades to BM25 + section weights.
 
 ## 9. Exact next steps
 
-1. **TD-25**: run `python -m researchos.main --ask "<question>" --full-text --show-evidence --log`
-   with real credentials, confirm exit 0, confirm `passage_scores` rows in the log, and
-   record the output in `CURRENT_STATUS.md`, `docs/EVALUATION.md`, and this file.
-2. **TD-27 / TD-28**: the two measured generated-query retrieval gaps (recover a query
-   slot when a `ti:` field query returns nothing; allow several field queries for
-   multi-paper questions).
-3. **TD-29**: cache chunk embeddings keyed by paper id + model name, then measure a
-   second run on the same paper.
-4. **TD-30**: remove `best_passages()` and repoint its tests once nothing imports it.
-5. Commit the working tree when asked; do not push unasked.
+1. **When arXiv API access returns**, run the honest default and the held-out set:
+
+   ```bash
+   venv/bin/python -m researchos.evaluation --delay 5
+   venv/bin/python -m researchos.evaluation --file eval/heldout.json --delay 5
+   ```
+
+   Record model, date, per-question query lists, pooled recall, recall@k, MRR@k, nDCG@k,
+   and missing IDs in `docs/EVALUATION.md`, `CURRENT_STATUS.md`, and `CHANGELOG.md`.
+2. Compare the dev result with the 13/18 (0.65) pre-recovery baseline. Check whether the
+   multi-paper questions (`over-smoothing-approaches` 0/6, `topology` 1/2,
+   `gnn-architectures` 1/4, `deep-gnn-limits` 0/3) and the near-miss title questions
+   improved. Close TD-27/TD-28 only if the recorded run supports it.
+3. If the score is still poor, inspect the printed query lists and missing IDs before
+   changing code. Do not add question-specific strings, title aliases, or paper IDs to
+   prompts or retrieval logic.
+4. Run the held-out set once after the dev conclusions are fixed; report it separately.
+5. **TD-25**: run `python -m researchos.main --ask "<question>" --full-text
+   --show-evidence --log` with real credentials; confirm exit 0 and `passage_scores` in
+   the log.
+6. Commit the working tree when asked; do not push unasked.
 
 ## 10. Important decisions
 
-- Section weights are **multipliers**, not addends: the old fixed +3 overwhelmed text
-  similarity for short chunks.
-- BM25 and dense are weighted 50/50; BM25 is normalized per corpus and dense cosine is
-  clamped at zero, so unrelated chunks score 0 and are never returned.
-- Abstract chunks are parsed (so the tag exists) but excluded from selection, because
-  the abstract is already in the prompt.
-- Tiny corpora are a BM25 blind spot: with one or two chunks every term has df = N, IDF
-  goes negative, and BM25 returns zero even for a perfect match, so `lexical_scores()`
-  falls back to normalized keyword overlap.
-- Dense failure degrades instead of raising: a run without the model still answers.
-- Tests must never download weights; the fake embedder is injected at
-  `hybrid.default_embedder`.
+- The evaluation headline must be the product path. Fixed queries are a diagnostic, not
+  a score. See ADR-0007.
+- No evaluation topic may appear in the planner prompt or in shipped question files as a
+  query hint.
+- Relevance is binary and judged against expected IDs; unlabelled results are unjudged,
+  so precision is not reported.
+- Recovery is generic code (content words + OR + coverage rerank), never a title list.
+- A 403 is not a zero score: it is an explicit failed question, and it is not retried.
+- The held-out set is for one final check, not for iteration.
 
 ## 11. Information to avoid repeating work
 
-- Do not re-run the live hybrid sample to "confirm" it; the numbers are above and in
-  `docs/EVALUATION.md`/`CURRENT_STATUS.md`.
-- Do not add a second selection path or a third scoring signal without an ADR; ADR-0006
-  is the decision of record.
-- The installed versions already satisfy `requirements.txt`; no reinstall is needed.
-- Current verified test count is **195** in 15 files.
-- `data/text/` and `data/pdfs/` hold live artifacts and `data/` is gitignored.
+- Do not re-add `queries` to `eval/questions.json`; a test fails if you do.
+- Do not restore evaluation paper titles to the planner prompt; a test fails if you do.
+- Do not "fix" the 403 by scraping `arxiv.org/search` or rotating user agents. arXiv asks
+  programmatic clients to use `export.arxiv.org`; wait for the block to clear.
+- Do not quote an improved generated-query score until a live run is recorded. The only
+  current generated-query number is 13/18 (0.65) from 2026-12-01.
+- The pre-change test count was 195; the current verified count is **211** in 15 files.
+- `data/` is gitignored and holds live artifacts; `eval/` is tracked.

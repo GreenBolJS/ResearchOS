@@ -12,10 +12,12 @@ understand *why* without chat history. ADRs are append-only: supersede, do not r
 | [0003](ADR-0003-single-groq-client.md) | One Groq client module for all LLM calls | Accepted | 2026-11-30 |
 | [0004](ADR-0004-quote-verified-citations.md) | Code-verified citation quotes | Accepted | 2026-11-30 |
 | [0005](ADR-0005-follow-up-sessions.md) | Follow-up sessions reuse loaded sources | Accepted | 2026-11-30 |
+| [0006](ADR-0006-hybrid-passage-retrieval.md) | Hybrid BM25 + dense passage retrieval | Accepted | 2026-12-01 |
+| [0007](ADR-0007-generated-query-evaluation.md) | Generated-query evaluation, query recovery, budgeted metrics | Accepted | 2026-12-02 |
 
-All five ADRs describe decisions embodied in the committed code. ADRs 0001–0004 were
-reconstructed from the existing implementation and history; ADR-0005 records the
-follow-up feature completed in the same session.
+ADRs 0001–0004 were reconstructed from the existing implementation and history. ADR-0005
+records the follow-up feature, ADR-0006 the hybrid passage pipeline, and ADR-0007 the
+move to generated-query evaluation with query recovery and ranking metrics.
 
 ## When to write one
 

@@ -1,15 +1,16 @@
 # Known Issues
 
-Status as of 2026-12-01. Severity reflects impact on trust or usability, not ease of
+Status as of 2026-12-02. Severity reflects impact on trust or usability, not ease of
 fixing. IDs match `TODO.md` where work is planned.
 
 ## A. Correctness and trust
 
-### KI-01 — Evaluation credential requirement (resolved 2026-12-01)
-Fixed-query retrieval evaluation now checks `requires_llm()` after loading and
-limiting questions. `GROQ_API_KEY`/`GROQ_MODEL` are required only for `--answers`,
-`--generated-queries`, or a selected question without fixed queries. A no-key
-`--limit 1` run was verified live (exit 0). TD-05 closed.
+### KI-01 — Evaluation credential requirement (updated 2026-12-02)
+Generated queries are now the default because they are the `--ask` path, so
+`GROQ_API_KEY`/`GROQ_MODEL` are required for normal retrieval evaluation and for
+`--answers`. The explicit `--fixed-queries` diagnostic on a custom file runs without
+them. The old fixed-query default was removed in ADR-0007 because its scores measured
+tuned strings, not the planner.
 
 ### KI-02 — Quote verification proves existence, not entailment (high, by design)
 `quote_in_text()` proves the quoted string appears in the source. It cannot prove the
@@ -76,28 +77,30 @@ quality on real papers has not been measured in this repository.
 
 ## B. Retrieval
 
-### KI-10 — Exact-title hints depend on the model's memory (low)
+### KI-10 — Exact-title hints depend on the model's memory (medium)
 arXiv relevance search can bury canonical papers whose titles are reused by newer
 papers ("Attention Is All You Need", "Generative Adversarial Networks"). `build_query`
-supports `au:`, `ti:`, and `abs:` fields and the query planner may add them; since
-2026-12-01 the prompt requires the **complete title** for a landmark paper it
-recognizes. Generated-query retrieval on the 4-question cross-domain subset rose from
-1/4 hits to 4/4 (mean recall 1.00), but the full 18-question set scores 13/18 (0.65)
-against 18/18 (0.88) for fixed queries.
+supports `au:`, `ti:`, and `abs:` fields and the planner may add them. The planner now
+allows up to five queries and up to three complete-title `ti:` queries for multi-paper
+questions.
 
-Residual risk, now measured: the planner must know the title exactly. A partial title
-is one failure mode (`ti:"retrieval-augmented generation"` did not reach `2005.11401`),
-and a near-miss is worse because it returns nothing: `ti:"An Image is Worth 16x16
-Pixels"` yields 0 results where `…Words` finds `2010.11929`, and `ti:"Generative
-Adversarial Nets"` drops `1406.2661` where `…Networks` returns it first. The prompt
-tells the model to use a plain phrase when unsure; it still chose a title in both
-cases. TD-27 tracks recovering a query slot when a field query returns no papers.
-TD-11 and TD-13 closed 2026-12-01.
+Residual risk: the planner must know the title. A partial title is one failure mode
+(`ti:"retrieval-augmented generation"` did not reach `2005.11401`), and a near-miss is
+worse because it returns nothing or unrelated "…Nets" papers. Since 2026-12-02,
+`gather_papers()` retries an empty query, or a `ti:` query with weak title coverage,
+using the content words with OR semantics, then re-ranks by title/abstract coverage.
+This is a code correction, not a hardcoded title list. It cannot recover a title whose
+distinctive words are all wrong; a live retrieval score is pending because
+`export.arxiv.org` returned 403 on 2026-12-02. The pre-recovery generated baseline was
+13/18 hits and 0.65 recall (fixed-query diagnostic: 18/18, 0.88, not comparable).
 
-### KI-11 — arXiv rate limits are real (medium)
+### KI-11 — arXiv rate limits and robot blocks are real (medium)
 Sustained searches return HTTP 429. The client retries 4 attempts with 5/10/20 s
-backoff or `Retry-After`; evaluation spaces searches 5 s apart. A blocked IP can
-outlast the retries, failing the run.
+backoff or `Retry-After`; evaluation spaces searches 5 s apart. A separate failure is
+HTTP 403, an IP-level robot block: on 2026-12-02 every API request from this machine
+returned 403 while the main site and PDF downloads still worked. `ArxivBlockedError`
+now reports the block without retrying, and evaluation records the question as failed
+rather than scoring it zero. Wait and retry later; do not raise the request rate.
 
 ### KI-12 — Direct CLI search is exact-phrase only (low)
 `python -m researchos.main "phrase"` requires the exact phrase in title/abstract.
@@ -106,6 +109,13 @@ relevant papers.
 
 ### KI-13 — No pagination or additional sources (low)
 `start` is always 0; only arXiv is supported. No Semantic Scholar, OpenAlex, or PubMed.
+
+### KI-28 — Evaluation labels are incomplete and generated scores vary (medium)
+The expected-ID lists are a sample of relevant papers, not an exhaustive qrel set, so
+recall is a lower bound and precision is deliberately not reported. The planner runs at
+temperature 0.2; the same question can emit different landmark titles between runs.
+The dev set has 18 questions and the held-out set has 7, so treat changes as directional.
+Report the model, date, query list, and all of pooled recall/recall@k/MRR/nDCG.
 
 ## C. CLI and logging quirks
 
@@ -163,7 +173,9 @@ are caught only by `pytest`.
 
 ## E. Unverified items
 
-- Live `--ask`, `--follow-up`, and evaluation behavior after the latest changes.
+- Live retrieval scoring after query recovery and the five-query planner: blocked by
+  the 2026-12-02 arXiv 403. The planner itself was checked live with Groq.
+- Live `--ask --full-text` end to end with the ADR-0006 pipeline.
 - Real-paper PDF extraction quality.
-- Checker accuracy on the expanded cross-domain golden set (no `--answers` run recorded).
+- Checker accuracy on the expanded cross-domain golden set.
 - Behavior under a different Groq model than the one in the local `.env`.

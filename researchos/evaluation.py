@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import re
 import sys
 import tempfile
@@ -23,6 +24,19 @@ class Recall(NamedTuple):
     fraction: float
 
 
+class Ranking(NamedTuple):
+    """Pooled and budgeted retrieval metrics for one question."""
+
+    found: int
+    total: int
+    recall: float
+    found_at_k: int
+    recall_at_k: float
+    mrr_at_k: float
+    ndcg_at_k: float
+    first_rank: int
+
+
 @dataclass(frozen=True)
 class EvalQuestion:
     id: str
@@ -37,7 +51,13 @@ class EvalResult:
     question: EvalQuestion
     queries: list[str] = field(default_factory=list)
     retrieved: int = 0
+    in_budget: int = 0
+    top_k: int = 10
     found: int = 0
+    found_at_k: int = 0
+    first_rank: int = 0
+    mrr_at_k: float = 0.0
+    ndcg_at_k: float = 0.0
     missing: list[str] = field(default_factory=list)
     covered: int = 0
     uncited: list[str] = field(default_factory=list)
@@ -54,6 +74,12 @@ class EvalResult:
         if not self.question.expected:
             return 0.0
         return self.found / len(self.question.expected)
+
+    @property
+    def recall_at_k(self) -> float:
+        if not self.question.expected:
+            return 0.0
+        return self.found_at_k / len(self.question.expected)
 
     @property
     def coverage(self) -> float:
@@ -94,12 +120,21 @@ def load_questions(path: Path) -> list[EvalQuestion]:
 
 
 def requires_llm(
-    questions: list[EvalQuestion], answers: bool, generated_queries: bool
+    questions: list[EvalQuestion],
+    answers: bool,
+    generated_queries: bool = False,
+    fixed_queries: bool = False,
 ) -> bool:
-    """True when the selected evaluation mode can call the LLM."""
+    """True when the selected evaluation mode can call the LLM.
+
+    Generated queries are the default because that is the path `--ask` uses.
+    Fixed queries are an explicit offline diagnostic mode.
+    """
     if answers or generated_queries:
         return True
-    return any(not question.queries for question in questions)
+    if fixed_queries:
+        return any(not question.queries for question in questions)
+    return True
 
 
 def measure_recall(
@@ -111,6 +146,47 @@ def measure_recall(
     found = len(expected) - len(missing)
     fraction = found / len(expected) if expected else 0.0
     return Recall(found, len(expected), fraction), missing
+
+
+def measure_ranking(
+    expected: tuple[str, ...], urls: list[str], top_k: int
+) -> tuple[Ranking, list[str]]:
+    """Measure pooled recall plus recall/MRR/nDCG inside a retrieval budget.
+
+    Relevance is binary: an expected arXiv id is relevant, everything else is
+    unjudged (not assumed irrelevant). That is why precision is not reported —
+    the golden set does not label every relevant paper in arXiv.
+    """
+    recall, missing = measure_recall(expected, urls)
+    keys = [paper_key(url) for url in urls]
+    budget = keys[:top_k] if top_k > 0 else keys
+    expected_set = set(expected)
+    budget_set = set(budget)
+    found_at_k = sum(1 for key in expected if key in budget_set)
+    first_rank = next(
+        (rank for rank, key in enumerate(budget, start=1) if key in expected_set),
+        0,
+    )
+    mrr = 1.0 / first_rank if first_rank else 0.0
+    dcg = sum(
+        1.0 / math.log2(rank + 1)
+        for rank, key in enumerate(budget, start=1)
+        if key in expected_set
+    )
+    ideal_hits = min(len(expected), len(budget))
+    idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
+    ndcg = dcg / idcg if idcg else 0.0
+    ranking = Ranking(
+        found=recall.found,
+        total=recall.total,
+        recall=recall.fraction,
+        found_at_k=found_at_k,
+        recall_at_k=found_at_k / recall.total if recall.total else 0.0,
+        mrr_at_k=mrr,
+        ndcg_at_k=ndcg,
+        first_rank=first_rank,
+    )
+    return ranking, missing
 
 
 def count_verdicts(results: dict) -> dict[str, int]:
@@ -133,9 +209,11 @@ def evaluate_question(
     full_text: bool,
     log_dir: Path,
     generated_queries: bool = False,
+    fixed_queries: bool = False,
+    top_k: int = 10,
 ) -> EvalResult:
     """Evaluate one question, either retrieval-only or the full answer pipeline."""
-    result = EvalResult(question=item)
+    result = EvalResult(question=item, top_k=top_k)
     try:
         if answers:
             log_path = log_dir / f"{item.id}.json"
@@ -165,7 +243,8 @@ def evaluate_question(
             result.unsupported = verdicts["UNSUPPORTED"]
             result.unchecked = len(unchecked_claims)
         else:
-            if item.queries and not generated_queries:
+            use_fixed = fixed_queries and not generated_queries and item.queries
+            if use_fixed:
                 result.queries = list(item.queries)
             else:
                 result.queries = generate_queries(item.question, api_key, model)
@@ -175,9 +254,14 @@ def evaluate_question(
         result.error = str(error)
         return result
 
-    recall, missing = measure_recall(item.expected, urls)
+    ranking, missing = measure_ranking(item.expected, urls, top_k)
     result.retrieved = len(urls)
-    result.found = recall.found
+    result.in_budget = min(len(urls), top_k) if top_k > 0 else len(urls)
+    result.found = ranking.found
+    result.found_at_k = ranking.found_at_k
+    result.first_rank = ranking.first_rank
+    result.mrr_at_k = ranking.mrr_at_k
+    result.ndcg_at_k = ranking.ndcg_at_k
     result.missing = missing
     return result
 
@@ -190,11 +274,22 @@ def print_result(index: int, total: int, result: EvalResult, show_claims: bool) 
     if result.error:
         print(f"  ERROR: {result.error}")
         return
-    print(f"  retrieved: {result.retrieved} papers")
+    budget = result.top_k if result.top_k > 0 else result.retrieved
+    print(
+        f"  retrieved: {result.retrieved} papers "
+        f"({result.in_budget} in top {budget})"
+    )
     print(
         f"  expected: {len(result.question.expected)}, found: {result.found}, "
         f"recall: {result.recall:.2f}"
     )
+    print(
+        f"  recall@{budget}: {result.recall_at_k:.2f}, "
+        f"mrr@{budget}: {result.mrr_at_k:.2f}, "
+        f"ndcg@{budget}: {result.ndcg_at_k:.2f}"
+    )
+    if result.first_rank:
+        print(f"  first expected paper at rank {result.first_rank}")
     if result.missing:
         print(f"  missing: {', '.join(result.missing)}")
     if show_claims:
@@ -212,17 +307,31 @@ def print_result(index: int, total: int, result: EvalResult, show_claims: bool) 
         print(f"  support rate: {result.support_rate:.2f}")
 
 
-def print_summary(results: list[EvalResult], answers: bool) -> None:
+def print_summary(
+    results: list[EvalResult], answers: bool, top_k: int = 10
+) -> None:
     completed = [result for result in results if not result.error]
     failures = len(results) - len(completed)
     hits = sum(1 for result in completed if result.found > 0)
-    mean_recall = (
-        sum(result.recall for result in completed) / len(completed) if completed else 0.0
+    hits_at_k = sum(1 for result in completed if result.found_at_k > 0)
+    count = len(completed)
+    mean_recall = sum(result.recall for result in completed) / count if count else 0.0
+    mean_recall_at_k = (
+        sum(result.recall_at_k for result in completed) / count if count else 0.0
+    )
+    mrr_at_k = sum(result.mrr_at_k for result in completed) / count if count else 0.0
+    ndcg_at_k = sum(result.ndcg_at_k for result in completed) / count if count else 0.0
+    budget = top_k if top_k > 0 else max(
+        (result.retrieved for result in completed), default=0
     )
     print("\nSummary")
     print(f"  questions: {len(results)} ({failures} failed)")
     print(f"  retrieval hits: {hits}/{len(completed)}")
     print(f"  mean recall: {mean_recall:.2f}")
+    print(f"  retrieval hits@{budget}: {hits_at_k}/{len(completed)}")
+    print(f"  mean recall@{budget}: {mean_recall_at_k:.2f}")
+    print(f"  mrr@{budget}: {mrr_at_k:.2f}")
+    print(f"  ndcg@{budget}: {ndcg_at_k:.2f}")
     if answers:
         covered = sum(result.covered for result in completed)
         expected = sum(len(result.question.expected) for result in completed)
@@ -272,14 +381,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="evaluate only the first N questions (default: all)",
     )
     parser.add_argument(
+        "--top-k",
+        type=int,
+        default=10,
+        help="retrieval budget for recall@k/MRR/nDCG (default: 10, 0 = all)",
+    )
+    parser.add_argument(
         "--answers",
         action="store_true",
         help="run the full answer and citation check (slow)",
     )
     parser.add_argument(
+        "--fixed-queries",
+        action="store_true",
+        help="use queries stored in the question file (offline diagnostic only; "
+        "not a score for the generated-query system)",
+    )
+    parser.add_argument(
         "--generated-queries",
         action="store_true",
-        help="use the LLM's queries even when the question file has fixed ones",
+        help="deprecated: generated queries are now the default",
     )
     parser.add_argument(
         "--full-text",
@@ -301,12 +422,25 @@ def main(argv: list[str] | None = None) -> int:
     if not questions:
         print("No questions to evaluate.", file=sys.stderr)
         return 1
-    if requires_llm(questions, args.answers, args.generated_queries) and not (
-        GROQ_API_KEY and GROQ_MODEL
-    ):
+    if args.fixed_queries and args.generated_queries:
+        print(
+            "Error: --fixed-queries and --generated-queries are mutually exclusive",
+            file=sys.stderr,
+        )
+        return 2
+    if args.fixed_queries and any(not question.queries for question in questions):
+        print(
+            "Error: --fixed-queries requires a query list for every selected question",
+            file=sys.stderr,
+        )
+        return 1
+    if requires_llm(
+        questions, args.answers, args.generated_queries, args.fixed_queries
+    ) and not (GROQ_API_KEY and GROQ_MODEL):
         print(
             "Error: set GROQ_API_KEY and GROQ_MODEL in your .env file to evaluate "
-            "with --answers, --generated-queries, or questions without fixed queries",
+            "with --answers or generated queries (the default), or pass "
+            "--fixed-queries to run only stored diagnostic queries",
             file=sys.stderr,
         )
         return 1
@@ -325,10 +459,12 @@ def main(argv: list[str] | None = None) -> int:
                 full_text=args.full_text,
                 log_dir=log_dir,
                 generated_queries=args.generated_queries,
+                fixed_queries=args.fixed_queries,
+                top_k=args.top_k,
             )
             results.append(result)
             print_result(index, len(questions), result, show_claims=args.answers)
-    print_summary(results, answers=args.answers)
+    print_summary(results, answers=args.answers, top_k=args.top_k)
     return 0 if all(not result.error for result in results) else 1
 
 

@@ -32,7 +32,7 @@ features import services and core; core imports nothing from the project except
 | `main.py` | Parse args, dispatch commands, format terminal output, own exit codes | `main`, `build_parser`, `ask_command`, `follow_up_loop`, `fetch_papers`, `summarize_papers` |
 | `config.py` | Resolve project paths, load `.env`, expose Groq settings | module constants |
 | `models.py` | Immutable `Paper` record | `Paper` |
-| `ingestion/arxiv_client.py` | Build field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response` |
+| `ingestion/arxiv_client.py` | Build phrase/all-words/any-words and field-aware `search_query` (`au:`/`ti:`/`abs:`), fetch Atom XML, retry transient failures, report 403 blocks, parse entries | `build_query`, `search_arxiv`, `parse_arxiv_response`, `ArxivBlockedError` |
 | `ingestion/pdf_downloader.py` | Turn abs URL into PDF URL, derive safe ID, cached download, polite delay | `paper_id`, `pdf_url`, `download_pdf` |
 | `processing/pdf_text.py` | PDF → text with error detection | `extract_text`, `extract_text_to_file` |
 | `processing/passages.py` | Keyword extraction/scoring, section detection and weights, reference stripping; also the legacy keyword-overlap selector | `keywords`, `section_weight`, `split_sections`, `best_passages` |
@@ -44,7 +44,7 @@ features import services and core; core imports nothing from the project except
 | `agents/citations.py` | Pure citation logic: parse, renumber, verify quotes, verdicts, annotate | `renumber_citations`, `apply_evidence`, `annotate_claims`, `summarize_verdicts` |
 | `storage/json_store.py` | Save/load `Paper` lists | `save_papers`, `load_papers`, `default_save_path` |
 | `storage/run_store.py` | `ResearchRun` record and JSON serialization | `ResearchRun`, `save_run`, `default_run_path` |
-| `evaluation.py` | Golden-set harness for retrieval recall, answer coverage, and verdict metrics | `load_questions`, `measure_recall`, `evaluate_question`, `main` |
+| `evaluation.py` | Golden-set harness for pooled recall, recall@k/MRR/nDCG, answer coverage, and verdict metrics | `load_questions`, `measure_recall`, `measure_ranking`, `evaluate_question`, `main` |
 
 ## 3. Command dispatch
 
@@ -65,8 +65,10 @@ invocation, and `--save` is skipped when `--load` is used.
 ```
 question
   │
-  ├─ generate_queries()        1 LLM call → up to 3 phrases (fallback: question)
-  ├─ gather_papers()           N arXiv calls, 3 s apart, dedupe by URL
+  ├─ generate_queries()        1 LLM call → up to 5 phrases (fallback: question)
+  ├─ gather_papers()           N arXiv calls, paced, dedupe by URL; empty or weak
+  │                            title queries retry as any-words OR and are
+  │                            re-ranked by title/abstract coverage
   ├─ load_excerpts()           optional: top 5 papers by title/abstract overlap
   │                            → chunk by section → hybrid BM25 + dense ranking
   │                            → 3 passages per paper (+ score rows)

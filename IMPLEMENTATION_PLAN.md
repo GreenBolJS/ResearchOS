@@ -39,13 +39,15 @@ now visible in the CLI and run logs (TD-09 closed), and `--answers` evaluation k
 unchecked claims in the support-rate denominator. A first answer baseline is recorded;
 answer coverage is now measured too.
 
-## Phase 2 — Retrieval quality (next)
+## Phase 2 — Retrieval quality (in progress)
 
-Current baseline: 18/18 questions hit at least one expected paper, mean recall
-0.88 (retrieval only, fixed queries). Generated queries score 4/4 on the cross-domain
-subset after the TD-13 prompt rewrite but only 13/18 hits (mean recall 0.65) on the
-full set, so the remaining gap is multi-paper coverage and near-miss titles
-(TD-27, TD-28), not topic wording.
+The headline evaluation now uses LLM-generated queries, because that is the path
+`--ask` runs. The old fixed-query baseline (18/18 hits, mean recall 0.88) measured
+human-tuned strings and is diagnostic history only. Pre-recovery generated queries
+scored 13/18 hits and mean recall 0.65; query recovery, multi-title planning, and
+budgeted metrics landed on 2026-12-02, but a live re-score is blocked by an arXiv HTTP
+403 from this network. Report pooled recall, recall@k, MRR@k, and nDCG@k from a real run
+once access returns.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
@@ -53,6 +55,7 @@ full set, so the remaining gap is multi-paper coverage and near-miss titles
 | P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | **Done 2026-12-01:** depth 8 added no recall over 4 on the cross-domain subset (both 4/4, mean recall 1.00) and nearly doubled papers; default stays 4. |
 | P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | **Done 2026-12-01:** prompt demands specific technical phrasing and complete-title `ti:` queries; generated-query retrieval on the cross-domain subset went from 1/4 to 4/4 (mean recall 1.00). TD-13 closed; TD-26 extends the measurement to all 18 questions. |
 | P2.4 | Add a retrieval regression check that does not require network (fixture-based) | P2.1 | Test fails if query building regresses |
+| P2.5 | Measure query recovery and multi-title planning on live arXiv | P2.1, P2.3 | **Implemented 2026-12-02:** `any_words` recovery, coverage reranking, and up to five queries with several `ti:` clauses; unit-tested. Live score blocked by arXiv HTTP 403 (TD-27/TD-28 remain open until recorded). |
 
 **Risk:** arXiv relevance ranking is external and unstable; treat changes as
 experiments with recorded numbers, not guarantees.
