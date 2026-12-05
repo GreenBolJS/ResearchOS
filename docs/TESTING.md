@@ -10,7 +10,7 @@ python -m pytest
 ```
 
 The suite is offline: no network, no API key, no `.env` required. Last verified:
-**244 passed**, exit 0, on Python 3.14.5 (2026-12-02).
+**268 passed**, exit 0, on Python 3.14.5 (2026-12-06).
 
 Useful variants:
 
@@ -27,10 +27,10 @@ python -m pytest --collect-only -q | tail -3     # count tests without running
 |---|---:|---|
 | `tests/test_main.py` | 32 | CLI wiring, output, flags, exit codes, follow-up loop and exits |
 | `tests/test_citations.py` | 25 | Pure citation parsing, renumbering, quote verification, rejected quotes, verdicts |
-| `tests/test_research_agent.py` | 32 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, complete-title and multi-title queries, query recovery, per-chunk score logging |
+| `tests/test_research_agent.py` | 44 | Pipeline, prompts, full text, logs, sessions, history cap, checker coverage, complete-title and multi-title queries, query recovery, query hygiene, per-query timeout tolerance, title-hit priority, promotion of re-found title hits, deeper title fetch, Unicode dash normalization, per-chunk score logging |
 | `tests/test_web.py` | 33 | Web payload serialization (including claim lines), credential/error mapping, session create, follow-up, delete, bounded store, static asset packaging, and HTTP handler routing/static/body-limit behavior |
 | `tests/test_arxiv_client.py` | 31 | Query building (including `au:`/`ti:`/`abs:` fields, complete titles, and `any_words`), XML parsing, retries, 403 reporting, sort/match validation |
-| `tests/test_evaluation.py` | 25 | Golden-set/held-out loading, pooled and budgeted recall/MRR/nDCG, answer coverage, verdict counts, unchecked-claim denominator, CLI modes, credential rules |
+| `tests/test_evaluation.py` | 37 | Golden-set/held-out loading, pooled and budgeted recall/MRR/nDCG, answer coverage, verdict counts, unchecked-claim denominator, relevance judging and precision, JSON run records, CLI modes, credential rules |
 | `tests/test_passages.py` | 18 | Section detection/weights, numbered method inference, keyword scoring, reference stripping, chunking, selection |
 | `tests/test_chunking.py` | 9 | Section tags, size limits, overlap, reference stripping, degenerate sizes |
 | `tests/test_hybrid.py` | 12 | BM25 normalization and tiny-corpus fallback, dense blending, section multipliers, abstract skip, embedder failure, score serialization |

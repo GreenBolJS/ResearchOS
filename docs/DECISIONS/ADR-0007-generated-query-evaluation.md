@@ -12,7 +12,7 @@ The retrieval evaluation had two sources of inflated scores:
    used them by default. Those queries had been tuned against the expected papers, so
    the recorded 18/18 hits and 0.88 mean recall measured authored queries, not the LLM
    planner that `--ask` actually runs. The generated-query path was opt-in via
-   `--generated-queries` and scored 13/18 hits and 0.65 on the last recorded run.
+   `--generated-queries` and scored 13/18 hits and 0.65 on the 2026-12-01 run.
 2. **The planner prompt contained evaluation answers.** The prompt named
    `ti:"attention is all you need"` and `ti:"retrieval-augmented generation"` as
    examples, and used transformer / over-smoothing phrasing. Those are golden-set

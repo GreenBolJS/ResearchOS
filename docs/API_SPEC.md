@@ -196,6 +196,9 @@ python -m researchos.evaluation [options]
 | `--fixed-queries` | off | Use `queries` stored in a custom question file (offline diagnostic only) |
 | `--generated-queries` | off | Deprecated no-op; generated queries are now the default |
 | `--full-text` | off | With `--answers`: include excerpts |
+| `--judge` | off | LLM-grades every retrieved paper for relevance; adds precision and precision@k |
+| `--show-papers` | off | Print every retrieved title and URL for diagnosis |
+| `--output` | none | Write a JSON run record (metadata, summary, per-question results) |
 
 Exit codes: 0 if every question completed, 1 if credentials are missing, the file is
 invalid, there are no questions, or any question errored, 2 if `--fixed-queries` and

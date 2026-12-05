@@ -43,7 +43,7 @@ Non-goals (not implemented, not currently planned as part of the core):
 | PDF text | `pypdf` | Scanned PDFs yield no text |
 | LLM | Groq chat-completions | Single client module; model named in `.env` |
 | Storage | JSON files under `data/`; web conversations in memory | No database, no migrations |
-| Tests | `pytest` | 244 tests, no network or API key needed |
+| Tests | `pytest` | 264 tests, no network or API key needed |
 | Config | `python-dotenv` | `.env` at repo root, never committed |
 
 Dependencies (`pyproject.toml`): `python-dotenv`, `requests`, `pypdf`, `rank-bm25`,

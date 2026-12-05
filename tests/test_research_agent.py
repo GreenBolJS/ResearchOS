@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import requests
 
 from researchos import __version__
 from researchos.agents import research_agent
@@ -100,6 +101,40 @@ def test_generate_queries_keeps_more_title_queries_for_multi_paper_questions(
 def test_generate_queries_falls_back_to_question(monkeypatch):
     monkeypatch.setattr(research_agent, "complete", lambda *args: "   \n")
     assert generate_queries("my question", "k", "m") == ["my question"]
+
+
+def test_generate_queries_rejects_a_chat_reply(monkeypatch):
+    reply = (
+        "Hello! How can I help you today? If you have a research topic or "
+        "question you'd like search phrases for, just let me know the details."
+    )
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert generate_queries("Hi", "k", "m") == ["Hi"]
+
+
+def test_generate_queries_drops_chat_and_questions_but_keeps_phrases(monkeypatch):
+    reply = "\n".join(
+        [
+            "Sure, here are five search phrases:",
+            "What is over-smoothing?",
+            "graph neural networks over-smoothing",
+            "one two three four five six seven eight nine ten eleven",
+            "residual connections preserve feature diversity",
+        ]
+    )
+    monkeypatch.setattr(research_agent, "complete", lambda *args: reply)
+    assert generate_queries("q", "k", "m") == [
+        "graph neural networks over-smoothing",
+        "residual connections preserve feature diversity",
+    ]
+
+
+def test_generate_queries_allows_long_complete_titles(monkeypatch):
+    title = (
+        'ti:"Semi-Supervised Classification with Graph Convolutional Networks"'
+    )
+    monkeypatch.setattr(research_agent, "complete", lambda *args: title)
+    assert generate_queries("q", "k", "m") == [title]
 
 
 def test_generate_queries_preserves_field_quotes(monkeypatch):
@@ -238,6 +273,62 @@ def test_gather_papers_trusts_a_strong_title_match(monkeypatch):
 
     assert papers == [exact]
     assert [match for _, match in calls] == ["all_words"]
+
+
+def test_gather_papers_continues_after_a_transient_failure(monkeypatch, capsys):
+    def fake_search(query, max_results, match):
+        if query == "slow query":
+            raise requests.Timeout("read timed out")
+        return [PAPER_A]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(["slow query", "good query"], 4, 0)
+
+    assert papers == [PAPER_A]
+    err = capsys.readouterr().err
+    assert "search failed for 'slow query'" in err
+    assert "continuing" in err
+
+
+def test_gather_papers_reraises_when_every_query_times_out(monkeypatch, capsys):
+    def fake_search(query, max_results, match):
+        raise requests.Timeout("read timed out")
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    with pytest.raises(requests.Timeout):
+        research_agent.gather_papers(["one", "two"], 4, 0)
+
+    assert "continuing" in capsys.readouterr().err
+
+
+def test_search_one_query_keeps_first_results_when_relaxed_search_times_out(
+    monkeypatch, capsys
+):
+    unrelated = Paper(
+        "Unrelated Nets Paper",
+        ["Ann"],
+        "Nothing about generative models.",
+        "http://arxiv.org/abs/9v1",
+    )
+    calls = []
+
+    def fake_search(query, max_results, match):
+        calls.append(match)
+        if match == "any_words":
+            raise requests.Timeout("read timed out")
+        return [unrelated]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(
+        ['ti:"Generative Adversarial Nets"'], 4, 0
+    )
+
+    assert papers == [unrelated]
+    assert calls == ["all_words", "any_words"]
+    assert "relaxed search failed" in capsys.readouterr().err
 
 
 def test_plain_text_strips_bold_and_italic():
@@ -533,3 +624,131 @@ def test_follow_up_history_keeps_only_the_last_two_turns(monkeypatch):
     assert "Q: q1" in last_prompt
     assert "Q: q2" in last_prompt
     assert "Q: q3" not in last_prompt
+
+
+def test_gather_papers_puts_exact_title_hits_before_broad_results(monkeypatch):
+    broad = [
+        Paper(
+            "A Survey of Graph Learning",
+            ["Ann"],
+            "survey",
+            "http://arxiv.org/abs/1v1",
+        ),
+        Paper("Another Graph Paper", ["Bob"], "graph", "http://arxiv.org/abs/2v1"),
+    ]
+    exact = Paper(
+        "Graph Attention Networks",
+        ["Ann"],
+        "Graph attention.",
+        "http://arxiv.org/abs/1710.10903v1",
+    )
+
+    def fake_search(query, max_results, match):
+        if query.startswith("ti:"):
+            return [exact]
+        return broad
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(
+        ["graph learning", 'ti:"Graph Attention Networks"'], 4, 0
+    )
+
+    assert papers == [exact] + broad
+    assert papers[0].url.endswith("1710.10903v1")
+
+
+def test_gather_papers_does_not_promote_weak_title_matches(monkeypatch):
+    unrelated = Paper(
+        "Unrelated Nets Paper", ["Ann"], "nothing", "http://arxiv.org/abs/9v1"
+    )
+    relaxed = Paper("Relaxed Result", ["Bob"], "about nets", "http://arxiv.org/abs/8v1")
+
+    def fake_search(query, max_results, match):
+        return [unrelated] if match == "all_words" else [relaxed]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(['ti:"Generative Adversarial Nets"'], 4, 0)
+
+    assert papers == [relaxed]
+
+
+def test_search_one_query_fetches_deeper_and_ranks_exact_title_first(monkeypatch):
+    query = 'ti:"Denoising Diffusion Probabilistic Models"'
+    exact = Paper(
+        "Denoising Diffusion Probabilistic Models",
+        ["Ann"],
+        "exact",
+        "http://arxiv.org/abs/2006.11239v2",
+    )
+    ordered = [
+        Paper("Spiking Denoising Diffusion Probabilistic Models", ["A"], "", "u1"),
+        Paper("Improved Denoising Diffusion Probabilistic Models", ["B"], "", "u2"),
+        Paper("Riemannian Denoising Diffusion Probabilistic Models", ["C"], "", "u3"),
+        Paper("Pyramidal Denoising Diffusion Probabilistic Models", ["D"], "", "u4"),
+        exact,
+    ]
+    calls = []
+
+    def fake_search(search_query, max_results, match):
+        calls.append((search_query, max_results, match))
+        return ordered[:max_results]
+
+    result = research_agent._search_one_query(fake_search, query, 4)
+
+    assert calls == [(query, 10, "all_words")]
+    assert result[0] is exact
+    assert len(result) == 4
+
+
+def test_search_one_query_keeps_plain_queries_at_requested_depth():
+    calls = []
+
+    def fake_search(search_query, max_results, match):
+        calls.append((search_query, max_results, match))
+        return [PAPER_A]
+
+    research_agent._search_one_query(fake_search, "graph neural networks", 4)
+
+    assert calls == [("graph neural networks", 4, "all_words")]
+
+
+def test_generate_queries_normalizes_unicode_dashes(monkeypatch):
+    monkeypatch.setattr(
+        research_agent,
+        "complete",
+        lambda *args: "deep graph neural networks over\u2011smoothing",
+    )
+
+    queries = research_agent.generate_queries("Why?", "key", "model")
+
+    assert queries == ["deep graph neural networks over-smoothing"]
+
+
+def test_gather_papers_promotes_a_title_hit_first_seen_by_a_broad_query(monkeypatch):
+    exact = Paper(
+        "Graph Attention Networks",
+        ["Ann"],
+        "Graph attention.",
+        "http://arxiv.org/abs/1710.10903v1",
+    )
+    survey = Paper(
+        "A Survey of Graph Learning", ["Bob"], "survey", "http://arxiv.org/abs/1v1"
+    )
+    other = Paper(
+        "Another Graph Paper", ["Cid"], "graph", "http://arxiv.org/abs/2v1"
+    )
+
+    def fake_search(query, max_results, match):
+        if query.startswith("ti:"):
+            return [exact]
+        return [survey, exact, other]
+
+    monkeypatch.setattr(research_agent, "search_arxiv", fake_search)
+
+    papers = research_agent.gather_papers(
+        ["graph learning", 'ti:"Graph Attention Networks"'], 4, 0
+    )
+
+    assert [paper.url for paper in papers] == [exact.url, survey.url, other.url]

@@ -5,26 +5,29 @@ Effort is rough (S < 1 h, M = half day, L = a day or more).
 
 ## P0 — Do next
 
-When arXiv API access returns, record the live generated-query score (dev and held-out).
-TD-27 and TD-28 are implemented and unit-tested, but their acceptance requires a real
-run; on 2026-12-02 every `export.arxiv.org/api/query` request returned HTTP 403, so no
-current score exists. Commands are in `HANDOFF.md` §9. Do not claim an improvement until
-the run is recorded.
+The 2026-12-06 generated-query dev runs are recorded (`EVALUATION.md`): the final
+ranking code scored **13/17 hits, mean recall 0.71, recall@10 0.69, MRR@10 0.50,
+nDCG@10 0.50**, and judged precision 0.44. The same-day pre-fix run scored recall@10
+0.56, MRR 0.14, nDCG 0.24, so the title-priority ranking fix is measured. The last
+question failed on Groq's daily token limit before planning, and the held-out set has
+not been re-run on the final code. TD-27/TD-28 remain open: multi-paper questions still
+miss the specific expected papers (over-smoothing 0/6, deep-GNN-limits 0/3,
+gnn-architectures 2/4, topology 1/2).
 
 ## P1 — Correctness and trust
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
 | TD-25 | Live-verify `--summarize` and `--ask --full-text` | S | `EVALUATION.md`, `HANDOFF.md` | Both exit 0; results recorded |
+| TD-34 | Re-run held-out on the title-priority ranking | S | `EVALUATION.md` | 8/8 completed with `--judge`; recorded separately; blocked until the Groq daily token limit resets |
 
 ## P2 — Retrieval quality
 
 | ID | Item | Effort | Files | Acceptance |
 |---|---|---|---|---|
-| TD-27 | Recover when a query returns no papers (retry with OR semantics) | M | `agents/research_agent.py` | **Code + tests done 2026-12-02** (empty/weak query retries `any_words`, candidates reranked by coverage). Live acceptance: a recorded generated-query run where a near-miss title costs no retrieval slot. Blocked by arXiv 403. |
-| TD-28 | Allow several field queries when a question expects several landmark papers | M | `agents/research_agent.py` | **Code + tests done 2026-12-02** (up to 5 queries, up to 3 `ti:`). Live acceptance: the four multi-expected questions improve on a recorded run. Blocked by arXiv 403. |
+| TD-27 | Recover when a query returns no papers (retry with OR semantics) | M | `agents/research_agent.py` | **Code + tests done 2026-12-02.** Recorded 2026-12-05: near-miss titles still cost slots (`residual-connections` 0/1, `rlhf-alignment` 0/1, `generative-adversarial-networks` 0/1). Acceptance not met; keep open. |
+| TD-28 | Allow several field queries when a question expects several landmark papers | M | `agents/research_agent.py` | **Code + tests done 2026-12-02.** Recorded 2026-12-05: multi-expected questions score 0/6, 2/4, 1/2, 0/3 (unchanged). Acceptance not met; keep open. |
 | TD-29 | Cache chunk embeddings between runs (keyed by paper id + model) | M | `processing/hybrid.py` | A second `--full-text` run on the same paper skips encoding; measured speedup recorded |
-| TD-31 | Re-run the full evaluation and the held-out set with the new budgeted metrics | S | `EVALUATION.md` | Pooled recall, recall@k, MRR@k, nDCG@k recorded with model/date; held-out reported separately |
 
 ## P3 — Engineering hygiene
 
@@ -56,6 +59,32 @@ the run is recorded.
 - The checker is an LLM; code verifies quotes, not claim entailment.
 
 ## Closed
+
+- 2026-12-06: **TD-35 — Evaluation run records, relevance judge, and title-priority
+  ranking.** `--output PATH` writes JSON run records, `--judge` adds LLM-graded precision
+  and precision@k, and `--show-papers` prints retrieved titles/URLs. `gather_papers()`
+  now fronts exact-title hits, promotes a title hit first found by a broad query, and
+  title queries fetch 10 results sorted exact-first; planner dashes are normalized.
+  Eighteen tests added (268 total). Dev before/after:
+  recall@10 0.56 → 0.69, MRR@10 0.14 → 0.50, nDCG@10 0.24 → 0.50; a six-question
+  fixed-query diagnostic held pooled recall at 0.83 while raising recall@10 0.17 → 0.79
+  and MRR 0.02 → 1.00 after duplicate promotion (RAG and diffusion to rank 1).
+  Held-out re-run is TD-34, blocked on the Groq daily token limit.
+
+- 2026-12-05: **TD-31 — scored generated-query evaluation (dev + held-out).** Ran the
+  default LLM-query path with `--delay 15` and model `openai/gpt-oss-120b`. Dev: 13/18
+  hits, mean recall 0.67, recall@10 0.53, MRR@10 0.19, nDCG@10 0.25 (including a retry
+  of one Groq-failed question). Held-out: 7/8 hits, mean recall 0.88, recall@10 0.63,
+  MRR@10 0.23, nDCG@10 0.32. Dev pooled recall is unchanged from 2026-12-01, so TD-27
+  and TD-28 stay open. All per-question queries and results are in `EVALUATION.md`.
+
+- 2026-12-04: **Query-planner hygiene, per-query tolerance, live web verification.**
+  `generate_queries()` rejects chat replies, questions, and overlong plain phrases
+  instead of searching them; field queries keep a larger allowance. `gather_papers()`
+  now skips a timed-out query and returns partial results instead of failing the whole
+  session. Added seven tests (250 total). Verified a live web first question (17
+  sources, 8 cited), a follow-up (3 cited claims, no re-search), and a retry of a
+  question whose second query had timed out (5 searches, 14 sources) in Chromium.
 
 - 2026-12-02: **TD-33 — HTTP handler tests; claim-level web detail.** `test_web.py`
   now calls `do_GET`/`do_POST`/`do_DELETE` with in-memory streams to cover routing,

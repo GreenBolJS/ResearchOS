@@ -9,6 +9,12 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
 ## Unreleased
 
 ### Added
+- Evaluation run records and relevance judging. `--output PATH` writes a JSON record
+  with timestamp, package version, model, options, summary, and per-question queries,
+  papers, metrics, and judgements. `--judge` asks the LLM to grade every retrieved
+  paper as relevant or not, adding precision and precision@k over the graded pool;
+  `--show-papers` prints every retrieved title and URL for diagnosis. Nine tests cover
+  parsing, prompting, error handling, aggregation, and the CLI record (264 total).
 - Claim-level citation detail in the web UI: `turn_payload` now includes the answer's
   cited lines in checker order, and the frontend renders a collapsible panel with each
   claim's verdict and reason, its verified and rejected quotes, and claims the checker
@@ -105,6 +111,21 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- Planner queries normalize Unicode dashes (U+2010–U+2015 and U+2212) to an ASCII
+  hyphen and collapse whitespace. The 2026-12-06 dev run planned
+  `deep graph neural networks over‑smoothing` with a non-breaking hyphen, which arXiv
+  does not fold, so the phrase became one unmatchable token. Unit-tested; not yet
+  exercised by a live generated-query run.
+- `gather_papers()` now places papers returned by an exact-title query at the front of
+  the pool when their title actually matches, instead of keeping pure discovery order.
+  Previously early broad queries filled the top-10 budget before a later `ti:` query
+  ran, so correctly retrieved landmark papers (LoRA, CLIP, batch normalization, GPT-3)
+  were found only outside the budget. If a broad query found the paper first, a later
+  exact-title query now promotes it instead of skipping it as a duplicate.
+- Title queries now fetch a deeper result page (10 instead of 4) and sort exact-title
+  matches first before truncating. arXiv sometimes ranks a newer paper whose title
+  merely contains the phrase above the exact paper, so a 4-result page could omit the
+  exact match entirely.
 - The architecture now has two interfaces over one pipeline: the CLI and a localhost
   web UI. `ARCHITECTURE.md`, `DATA_FLOW.md`, `API_SPEC.md`, `SECURITY.md`, and
   `DEPLOYMENT.md` no longer say there is no server. The web surface is explicitly
@@ -153,10 +174,57 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   `queries`/`papers`, turn-specific `cited` and verdicts (ADR-0005). A test locks it.
 
 ### Fixed
+- A transient arXiv timeout on one query no longer aborts a multi-query run.
+  `gather_papers()` logs a warning, continues with the remaining queries, and returns
+  the papers already found; it re-raises only when every query failed. A relaxed
+  recovery search that times out now keeps the original title results instead of
+  discarding them. Three tests lock the behavior.
+- The query planner no longer sends chat replies to arXiv. `generate_queries()` now
+  rejects conversational openers, question/exclamation lines, phrases with no content
+  words, and plain phrases longer than 10 words; complete-title `ti:`/`au:` field
+  queries keep a 25-word allowance and may contain `?`. A live web run had searched the
+  planner's "Hello! How can I help you today?…" reply; it now falls back to the user's
+  question. Four tests lock the filter.
 - The web handler closes the connection when `Content-Length` is invalid or oversized,
   so unread body bytes cannot be parsed as a subsequent request.
 
 ### Verified
+- Evaluation harness and ranking fixes (2026-12-06, `openai/gpt-oss-120b`,
+  `--delay 15`, LLM-generated queries). Dev with `--judge`: pre-fix 16/18 hits, mean
+  recall 0.80, recall@10 0.56, MRR@10 0.14, nDCG@10 0.24; title priority + deeper fetch
+  13/17 completed (one Groq daily-token-limit failure), mean recall 0.71, recall@10 0.69,
+  MRR@10 0.50, nDCG@10 0.50; judged precision 0.44, precision@10 0.47. A controlled
+  fixed-query diagnostic on six affected questions is recorded in `EVALUATION.md`:
+  ranking-only raised recall@10 0.17 → 0.46 and MRR 0.02 → 0.67; adding duplicate
+  promotion raised them to 0.79 and 1.00 and moved RAG and diffusion to rank 1.
+  Unicode-dash normalization remains unit-tested. Held-out was not re-run (quota).
+  Test suite: **268 passed in 0.15 s**, exit 0.
+- Scored generated-query evaluation (2026-12-05, `openai/gpt-oss-120b`, `--delay 15`,
+  LLM-written queries only). Dev set: main run 18 questions with one transient Groq
+  planning failure, 12/17 hits, mean recall 0.65, recall@10 0.50, MRR@10 0.14, nDCG@10
+  0.21; retrying the failed question gives 13/18 hits, mean recall 0.67, recall@10 0.53,
+  MRR@10 0.19, nDCG@10 0.25. Held-out set: main run 8 questions with one Groq failure,
+  6/7 hits, mean recall 0.86, recall@10 0.71, MRR@10 0.26, nDCG@10 0.36; complete 7/8
+  hits, mean recall 0.88, recall@10 0.63, MRR@10 0.23, nDCG@10 0.32. Dev pooled recall
+  is unchanged from 2026-12-01. A `--delay 5` attempt hit HTTP 429 and was stopped at
+  8/18; per-question queries and results are in `EVALUATION.md`.
+- Test suite after query hygiene and per-query failure tolerance: **250 passed in
+  0.15 s**, exit 0, on Python 3.14.5 (2026-12-04). `tests/test_web.py` alone: 33 passed.
+- Live re-run of "How does DropEdge reduce over-smoothing in graph neural networks?"
+  after the tolerance change: 5 searches, 14 sources, 201 in ~98 s, 4 cited claims
+  (2 supported, 1 partial, 1 unverified), no error. A prior attempt had failed with a
+  10 s arXiv read timeout on the second query and returned 502.
+- Live web question and follow-up (2026-12-04, `openai/gpt-oss-120b`, Chromium against
+  `127.0.0.1:8765`): first question returned 201 in ~88 s with 17 sources and 8 cited;
+  the citation check reported 4 supported, 0 partial, 1 unverified, 0 unsupported, and
+  0 unchecked. The follow-up completed in ~32 s, cited 3 claims (2 supported, 1 partial),
+  and made no new arXiv search. Citation links, evidence lines, per-turn source lists,
+  the claim panel, the source rail, and the search plan rendered with no JavaScript
+  errors. An earlier attempt hit a 10 s arXiv read timeout and surfaced the mapped 502;
+  resubmitting the question succeeded.
+- arXiv API access on 2026-12-04: `export.arxiv.org/api/query` returned HTTP 200 with
+  valid Atom XML, and `arxiv.org/abs/1706.03762` returned 200. The 2026-12-02 block had
+  cleared without a code change.
 - Test suite after the local web UI: **230 passed in 0.17 s**, exit 0, on Python
   3.14.5 (2026-12-02). `tests/test_web.py` alone: 19 passed.
 - Local web server smoke check on 2026-12-02: `GET /api/health` 200 with

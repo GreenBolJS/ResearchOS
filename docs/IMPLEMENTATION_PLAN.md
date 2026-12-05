@@ -44,11 +44,14 @@ answer coverage is now measured too.
 
 The headline evaluation now uses LLM-generated queries, because that is the path
 `--ask` runs. The old fixed-query baseline (18/18 hits, mean recall 0.88) measured
-human-tuned strings and is diagnostic history only. Pre-recovery generated queries
-scored 13/18 hits and mean recall 0.65; query recovery, multi-title planning, and
-budgeted metrics landed on 2026-12-02, but a live re-score is blocked by an arXiv HTTP
-403 from this network. Report pooled recall, recall@k, MRR@k, and nDCG@k from a real run
-once access returns.
+human-tuned strings and is diagnostic history only. The 2026-12-06 dev run with the
+title-priority ranking records **13/17 hits, mean recall 0.71, recall@10 0.69, MRR@10 0.50,
+nDCG@10 0.50** (one question failed on Groq's daily token limit); the same-day pre-fix
+run scored recall@10 0.56, MRR 0.14, nDCG 0.24. A later duplicate-promotion fix moved
+RAG and diffusion to rank 1 in a six-question fixed-query diagnostic; it is not yet in
+a generated-query run. Held-out remains 2026-12-05 (7/8, 0.88) until it is re-run.
+Multi-paper questions still miss their specific expected papers, so TD-27/TD-28 stay
+open.
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|
@@ -56,7 +59,7 @@ once access returns.
 | P2.2 | Re-run `--per-query 8` experiment and record results | P2.1 optional | **Done 2026-12-01:** depth 8 added no recall over 4 on the cross-domain subset (both 4/4, mean recall 1.00) and nearly doubled papers; default stays 4. |
 | P2.3 | Improve query generation prompt with the failure cases from `context.md` history | — | **Done 2026-12-01:** prompt demands specific technical phrasing and complete-title `ti:` queries; generated-query retrieval on the cross-domain subset went from 1/4 to 4/4 (mean recall 1.00). TD-13 closed; TD-26 extends the measurement to all 18 questions. |
 | P2.4 | Add a retrieval regression check that does not require network (fixture-based) | P2.1 | Test fails if query building regresses |
-| P2.5 | Measure query recovery and multi-title planning on live arXiv | P2.1, P2.3 | **Implemented 2026-12-02:** `any_words` recovery, coverage reranking, and up to five queries with several `ti:` clauses; unit-tested. Live score blocked by arXiv HTTP 403 (TD-27/TD-28 remain open until recorded). |
+| P2.5 | Measure query recovery and multi-title planning on live arXiv | P2.1, P2.3 | **Measured 2026-12-06:** dev 13/17 (title priority + deeper fetch), held-out 7/8 (2026-12-05). Exact-title prioritization lifted recall@10 0.56 → 0.69, MRR 0.14 → 0.50, nDCG 0.24 → 0.50. Duplicate promotion moved RAG and diffusion to rank 1 in the six-question diagnostic (recall@10 0.79, MRR 1.00). Multi-paper questions remain 0/6, 0/3, 2/4, 1/2, so TD-27/TD-28 stay open. |
 
 **Risk:** arXiv relevance ranking is external and unstable; treat changes as
 experiments with recorded numbers, not guarantees.
@@ -86,8 +89,8 @@ experiments with recorded numbers, not guarantees.
 
 The local web UI shipped on 2026-12-02 (ADR-0008): a stdlib `ThreadingHTTPServer`, a
 JSON session API, and a vanilla HTML/CSS/JS frontend that reuses `ResearchSession` and
-`answer_question()`. The empty state and a synthetic multi-turn conversation were
-visually checked in Chromium; live answers remain subject to the arXiv 403.
+`answer_question()`. A live first question and follow-up were verified in Chromium on
+2026-12-04; the remaining web gap is conversation persistence (TD-32).
 
 | ID | Work | Depends on | Acceptance |
 |---|---|---|---|

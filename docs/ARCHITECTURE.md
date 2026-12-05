@@ -53,7 +53,7 @@ to `/api/` routes; it has no Python imports.
 | `agents/citations.py` | Pure citation logic: parse, renumber, verify quotes, verdicts, annotate | `renumber_citations`, `apply_evidence`, `annotate_claims`, `summarize_verdicts` |
 | `storage/json_store.py` | Save/load `Paper` lists | `save_papers`, `load_papers`, `default_save_path` |
 | `storage/run_store.py` | `ResearchRun` record and JSON serialization | `ResearchRun`, `save_run`, `default_run_path` |
-| `evaluation.py` | Golden-set harness for pooled recall, recall@k/MRR/nDCG, answer coverage, and verdict metrics | `load_questions`, `measure_recall`, `measure_ranking`, `evaluate_question`, `main` |
+| `evaluation.py` | Golden-set harness for pooled recall, recall@k/MRR/nDCG, judged precision, answer coverage, verdict metrics, and JSON run records | `load_questions`, `measure_recall`, `measure_ranking`, `judge_relevance`, `evaluate_question`, `write_report`, `main` |
 
 ## 3. Command dispatch
 
@@ -78,10 +78,13 @@ entry points.
 ```
 question
   │
-  ├─ generate_queries()        1 LLM call → up to 5 phrases (fallback: question)
+  ├─ generate_queries()        1 LLM call → up to 5 phrases; chat replies,
+  │                            questions, and overlong plain phrases rejected
+  │                            (fallback: question)
   ├─ gather_papers()           N arXiv calls, paced, dedupe by URL; empty or weak
   │                            title queries retry as any-words OR and are
-  │                            re-ranked by title/abstract coverage
+  │                            re-ranked by title/abstract coverage; a timed-out
+  │                            query is skipped if others returned papers
   ├─ load_excerpts()           optional: top 5 papers by title/abstract overlap
   │                            → chunk by section → hybrid BM25 + dense ranking
   │                            → 3 passages per paper (+ score rows)

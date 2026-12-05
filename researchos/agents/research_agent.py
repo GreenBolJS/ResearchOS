@@ -27,6 +27,24 @@ from researchos.processing.pdf_text import extract_text
 from researchos.storage.run_store import ResearchRun, save_run
 
 MAX_QUERIES = 5
+MAX_PLAIN_QUERY_WORDS = 10
+MAX_FIELD_QUERY_WORDS = 25
+CONVERSATIONAL_WORDS = frozenset(
+    {"hello", "hi", "hey", "sure", "certainly", "please"}
+)
+CONVERSATIONAL_PREFIXES = (
+    "of course",
+    "here are",
+    "here is",
+    "i can",
+    "i am",
+    "i'm",
+    "if you",
+    "let me know",
+    "how can i help",
+    "as an ai",
+    "it seems",
+)
 RECOVERY_FETCH = 10
 TITLE_MATCH_THRESHOLD = 0.75
 QUERY_STOPWORDS = STOPWORDS | {
@@ -220,6 +238,14 @@ def _title_coverage(query: str, paper: Paper) -> float:
     return len(wanted & _word_set(paper.title)) / len(wanted)
 
 
+def _title_rank(query: str, paper: Paper) -> tuple[float, float]:
+    """Rank title results: an exact title first, then word coverage."""
+    wanted = _word_set(query)
+    title = _word_set(paper.title)
+    exact = 1.0 if wanted and wanted == title else 0.0
+    return exact, _title_coverage(query, paper)
+
+
 def _overlap_score(query: str, paper: Paper) -> float:
     """Rank relaxed results by title/abstract coverage of the original query."""
     wanted = _word_set(query)
@@ -250,20 +276,65 @@ def _search_one_query(search, query: str, per_query: int) -> list[Paper]:
     words. Otherwise (a misremembered title, or a plural that arXiv does not
     fold) the query is relaxed to its content words and the best relaxed
     results by title/abstract coverage replace the weak ones.
+
+    Title queries fetch a deeper result page and are re-sorted by title
+    coverage before truncation. arXiv relevance sometimes ranks a newer paper
+    whose title merely contains the phrase above the exact paper; fetching only
+    `per_query` results then loses the exact match entirely.
     """
-    papers = search(query, per_query, "all_words")
+    is_title = _is_title_query(query)
+    fetch = max(per_query, RECOVERY_FETCH) if is_title else per_query
+    papers = search(query, fetch, "all_words")
     if not _needs_recovery(query, papers):
+        if is_title:
+            return sorted(
+                papers, key=lambda paper: _title_rank(query, paper), reverse=True
+            )[:per_query]
         return papers
     relaxed = relax_query(query)
     if not relaxed:
         return papers
     print(f"  weak or empty match; retrying relaxed: {relaxed}", file=sys.stderr)
-    extra = search(relaxed, max(per_query * 2, RECOVERY_FETCH), "any_words")
+    try:
+        extra = search(relaxed, max(per_query * 2, RECOVERY_FETCH), "any_words")
+    except (requests.Timeout, requests.ConnectionError) as error:
+        print(
+            f"Warning: relaxed search failed ({error}); keeping the first results",
+            file=sys.stderr,
+        )
+        return papers
     if not extra:
         return papers
     return sorted(extra, key=lambda paper: _overlap_score(query, paper), reverse=True)[
         :per_query
     ]
+
+
+def _looks_conversational(phrase: str) -> bool:
+    """True when the planner echoed chat instead of emitting search phrases."""
+    lower = phrase.strip().lower()
+    if not lower:
+        return True
+    if _has_field(lower):
+        # A complete title may legitimately contain '?' or start with a
+        # question word, for example ti:"How Powerful are Graph Neural Networks?".
+        return False
+    if "?" in lower or "!" in lower:
+        return True
+    first = re.match(r"[a-z']+", lower)
+    if first and first.group(0) in CONVERSATIONAL_WORDS:
+        return True
+    return lower.startswith(CONVERSATIONAL_PREFIXES)
+
+
+def _usable_phrase(phrase: str) -> bool:
+    """Reject chat replies, sentence fragments, and overlong plain phrases."""
+    if not phrase or not _query_key(phrase) or _looks_conversational(phrase):
+        return False
+    words = phrase.split()
+    if _has_field(phrase):
+        return len(words) <= MAX_FIELD_QUERY_WORDS
+    return len(words) <= MAX_PLAIN_QUERY_WORDS
 
 
 def generate_queries(question: str, api_key: str, model: str) -> list[str]:
@@ -276,8 +347,13 @@ def generate_queries(question: str, api_key: str, model: str) -> list[str]:
         phrase = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip()
         if len(phrase) >= 2 and phrase[0] == phrase[-1] == '"':
             phrase = phrase[1:-1].strip()
-        phrase = phrase.strip(" ,;")
-        if not phrase:
+        # LLMs sometimes emit non-breaking or en/em dashes; arXiv does not
+        # normalize them, so "over‑smoothing" becomes one unmatchable token.
+        phrase = phrase.translate(
+            {ord(char): "-" for char in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"}
+        )
+        phrase = " ".join(phrase.strip(" ,;").split())
+        if not _usable_phrase(phrase):
             continue
         key = _query_key(phrase)
         if key not in seen:
@@ -289,14 +365,23 @@ def generate_queries(question: str, api_key: str, model: str) -> list[str]:
 def gather_papers(
     queries: list[str], results_per_query: int, delay: float
 ) -> list[Paper]:
-    """Search arXiv for each query and return unique papers, in order found.
+    """Search arXiv for each query and return unique papers.
+
+    Papers returned by an explicit title query whose title actually matches the
+    query are placed first, because those are high-precision hits; everything
+    else keeps discovery order. Without this, early broad queries fill the
+    ranking budget before a later exact-title query runs. If a broad query
+    already found the paper and a later title query re-finds it, the paper is
+    moved out of discovery order and promoted rather than skipped as a duplicate.
 
     Consecutive requests (including recovery requests) are paced by `delay` so
     query relaxation does not double the request rate.
     """
     papers: list[Paper] = []
+    title_hits: list[Paper] = []
     seen_urls: set[str] = set()
     last_request = [0.0]
+    last_transient: requests.RequestException | None = None
 
     def paced_search(query: str, max_results: int, match: str) -> list[Paper]:
         if last_request[0] and delay > 0:
@@ -310,11 +395,41 @@ def gather_papers(
 
     for query in queries:
         print(f"Searching arXiv for: {query}", file=sys.stderr)
-        for paper in _search_one_query(paced_search, query, results_per_query):
-            if paper.url not in seen_urls:
-                seen_urls.add(paper.url)
+        try:
+            found = _search_one_query(paced_search, query, results_per_query)
+        except (requests.Timeout, requests.ConnectionError) as error:
+            # One slow or dropped request should not discard the papers other
+            # queries already found. Surface the error only if nothing worked.
+            last_transient = error
+            print(
+                f"Warning: search failed for {query!r} ({error}); continuing",
+                file=sys.stderr,
+            )
+            continue
+        is_title_query = _is_title_query(query)
+        for paper in found:
+            is_strong_title = (
+                is_title_query
+                and _title_coverage(query, paper) >= TITLE_MATCH_THRESHOLD
+            )
+            if paper.url in seen_urls:
+                # A broad query may have found this exact paper first and left
+                # it deep in discovery order. Promote it instead of skipping it
+                # as a duplicate when a later title query confirms the match.
+                if is_strong_title and not any(
+                    hit.url == paper.url for hit in title_hits
+                ):
+                    papers = [p for p in papers if p.url != paper.url]
+                    title_hits.append(paper)
+                continue
+            seen_urls.add(paper.url)
+            if is_strong_title:
+                title_hits.append(paper)
+            else:
                 papers.append(paper)
-    return papers
+    if not papers and not title_hits and last_transient is not None:
+        raise last_transient
+    return title_hits + papers
 
 
 def format_sources(papers: list[Paper], excerpts: dict[str, str] | None = None) -> str:

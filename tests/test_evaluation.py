@@ -551,3 +551,344 @@ def test_main_retrieval_mode(monkeypatch, tmp_path, capsys):
     output = capsys.readouterr().out
     assert "mean recall: 1.00" in output
     assert "retrieval hits: 1/1" in output
+
+
+def test_main_writes_json_report(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "q1",
+                    "question": "Why?",
+                    "expected": ["2202.12508"],
+                    "queries": ["fixed query"],
+                }
+            ]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("Paper", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+    output = tmp_path / "runs" / "dev.json"
+
+    assert (
+        evaluation.main(
+            [
+                "--file",
+                str(questions),
+                "--delay",
+                "0",
+                "--fixed-queries",
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["package_version"] == evaluation.__version__
+    assert report["model"] == ""
+    assert report["questions_file"] == str(questions.resolve())
+    assert report["options"]["fixed_queries"] is True
+    assert report["options"]["delay"] == 0
+    assert report["summary"]["questions"] == 1
+    assert report["summary"]["failed"] == 0
+    assert report["summary"]["retrieval_hits"] == 1
+    assert report["summary"]["mean_recall"] == 1.0
+    assert report["results"][0]["id"] == "q1"
+    assert report["results"][0]["queries"] == ["fixed query"]
+    assert report["results"][0]["papers"] == [
+        {"title": "Paper", "url": "http://arxiv.org/abs/2202.12508v1"}
+    ]
+    assert "Wrote run record" in capsys.readouterr().err
+
+
+def test_main_reports_unwritable_output(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "q1",
+                    "question": "Why?",
+                    "expected": ["2202.12508"],
+                    "queries": ["fixed query"],
+                }
+            ]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "")
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("Paper", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    assert (
+        evaluation.main(
+            [
+                "--file",
+                str(questions),
+                "--delay",
+                "0",
+                "--fixed-queries",
+                "--output",
+                str(tmp_path),
+            ]
+        )
+        == 1
+    )
+    assert "could not write run record" in capsys.readouterr().err
+
+
+def test_print_result_can_show_papers(capsys):
+    result = evaluation.EvalResult(
+        question=evaluation.EvalQuestion("q1", "Why?", ("2202.12508",)),
+        retrieved=1,
+        in_budget=1,
+        papers=[
+            {
+                "title": "Paper",
+                "url": "http://arxiv.org/abs/2202.12508v1",
+            }
+        ],
+    )
+
+    evaluation.print_result(1, 1, result, show_claims=False, show_papers=True)
+
+    output = capsys.readouterr().out
+    assert "Paper (http://arxiv.org/abs/2202.12508v1)" in output
+
+
+def test_result_data_includes_answer_fields():
+    result = evaluation.EvalResult(
+        question=evaluation.EvalQuestion("q1", "Why?", ("a",)),
+        covered=1,
+        claims=2,
+        supported=1,
+        partial=1,
+    )
+
+    data = evaluation.result_data(result, include_answers=True)
+
+    assert data["covered"] == 1
+    assert data["coverage"] == 1.0
+    assert data["claims"] == 2
+    assert data["supported"] == 1
+    assert data["partial"] == 1
+    assert data["support_rate"] == 0.5
+
+
+def test_parse_relevance_ignores_bad_indices_and_case():
+    reply = "1|RELEVANT\n2 | not_relevant\n3|relevant\n0|RELEVANT\n9|RELEVANT\nnoise"
+
+    assert evaluation.parse_relevance(reply, 3) == {1: True, 2: False, 3: True}
+
+
+def test_judge_relevance_prompts_with_titles_and_abstracts(monkeypatch):
+    seen = {}
+
+    def fake_complete(system, user, api_key, model):
+        seen["system"] = system
+        seen["user"] = user
+        return "1|RELEVANT\n2|NOT_RELEVANT"
+
+    monkeypatch.setattr(evaluation, "complete", fake_complete)
+    papers = [
+        {"title": "  A\n paper ", "abstract": "  Abstract\n text  "},
+        {"title": "Another", "abstract": ""},
+    ]
+
+    verdicts = evaluation.judge_relevance("Why?", papers, "key", "model")
+
+    assert verdicts == {1: True, 2: False}
+    assert "Question: Why?" in seen["user"]
+    assert "1. A paper" in seen["user"]
+    assert "Abstract: Abstract text" in seen["user"]
+    assert "2. Another" in seen["user"]
+    assert "Return exactly one line per paper" in seen["system"]
+
+
+def test_judge_relevance_raises_without_parsable_verdicts(monkeypatch):
+    monkeypatch.setattr(evaluation, "complete", lambda *a, **k: "I cannot help.")
+
+    with pytest.raises(evaluation.LLMError):
+        evaluation.judge_relevance("Why?", [{"title": "A"}], "key", "model")
+
+
+def test_requires_llm_is_true_for_judge_with_fixed_queries():
+    question = evaluation.EvalQuestion("q1", "Why?", ("a",), queries=("q",))
+
+    assert evaluation.requires_llm([question], False, fixed_queries=True) is False
+    assert (
+        evaluation.requires_llm([question], False, fixed_queries=True, judge=True)
+        is True
+    )
+
+
+def test_evaluate_question_records_relevance_judgements(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("A", ["x"], "abs a", "http://arxiv.org/abs/2202.12508v1"),
+            Paper("B", ["y"], "abs b", "http://arxiv.org/abs/2305.15811v1"),
+            Paper("C", ["z"], "abs c", "http://arxiv.org/abs/2304.07014v1"),
+        ],
+    )
+    monkeypatch.setattr(
+        evaluation,
+        "judge_relevance",
+        lambda question, papers, api_key, model: {1: True, 2: False, 3: True},
+    )
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508",), queries=("fixed query",)
+    )
+
+    result = evaluation.evaluate_question(
+        item,
+        "key",
+        "model",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+        fixed_queries=True,
+        top_k=2,
+        judge=True,
+    )
+
+    assert result.judged == 3
+    assert result.relevant == 2
+    assert result.relevant_at_k == 1
+    assert result.precision == pytest.approx(2 / 3)
+    assert result.precision_at_k == 0.5
+    assert result.papers[0]["relevant"] is True
+    assert result.papers[1]["relevant"] is False
+
+
+def test_evaluate_question_reports_judge_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("A", ["x"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+
+    def fail(*args, **kwargs):
+        raise evaluation.LLMError("judge timed out")
+
+    monkeypatch.setattr(evaluation, "judge_relevance", fail)
+    item = evaluation.EvalQuestion(
+        "q1", "Why?", ("2202.12508",), queries=("fixed query",)
+    )
+
+    result = evaluation.evaluate_question(
+        item,
+        "key",
+        "model",
+        per_query=4,
+        delay=0,
+        answers=False,
+        full_text=False,
+        log_dir=tmp_path,
+        fixed_queries=True,
+        judge=True,
+    )
+
+    assert result.judge_error == "judge timed out"
+    assert result.found == 1
+    assert result.judged == 0
+
+
+def test_summary_data_aggregates_precision():
+    results = [
+        evaluation.EvalResult(
+            question=evaluation.EvalQuestion("q1", "Why?", ("a",)),
+            judged=4,
+            relevant=2,
+            precision=0.5,
+            precision_at_k=0.25,
+        ),
+        evaluation.EvalResult(
+            question=evaluation.EvalQuestion("q2", "Why?", ("b",)),
+            judged=2,
+            relevant=1,
+            precision=0.5,
+            precision_at_k=0.75,
+        ),
+    ]
+
+    data = evaluation.summary_data(results, answers=False, top_k=4)
+
+    assert data["judged_questions"] == 2
+    assert data["mean_precision"] == 0.5
+    assert data["mean_precision_at_k"] == 0.5
+    assert data["judge_errors"] == 0
+
+
+def test_main_judge_flag_writes_report(monkeypatch, tmp_path, capsys):
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "q1",
+                    "question": "Why?",
+                    "expected": ["2202.12508"],
+                    "queries": ["fixed query"],
+                }
+            ]
+        )
+    )
+    monkeypatch.setattr(evaluation, "GROQ_API_KEY", "key")
+    monkeypatch.setattr(evaluation, "GROQ_MODEL", "model")
+    monkeypatch.setattr(
+        evaluation,
+        "gather_papers",
+        lambda queries, per_query, delay: [
+            Paper("Paper", ["A"], "abs", "http://arxiv.org/abs/2202.12508v1")
+        ],
+    )
+    monkeypatch.setattr(
+        evaluation,
+        "judge_relevance",
+        lambda question, papers, api_key, model: {1: True},
+    )
+    output = tmp_path / "run.json"
+
+    assert (
+        evaluation.main(
+            [
+                "--file",
+                str(questions),
+                "--delay",
+                "0",
+                "--fixed-queries",
+                "--judge",
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["options"]["judge"] is True
+    assert report["summary"]["judged_questions"] == 1
+    assert report["results"][0]["judged"] == 1
+    assert report["results"][0]["relevant"] == 1
+    assert "judged relevant: 1/1" in capsys.readouterr().out

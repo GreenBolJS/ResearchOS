@@ -90,17 +90,29 @@ worse because it returns nothing or unrelated "…Nets" papers. Since 2026-12-02
 `gather_papers()` retries an empty query, or a `ti:` query with weak title coverage,
 using the content words with OR semantics, then re-ranks by title/abstract coverage.
 This is a code correction, not a hardcoded title list. It cannot recover a title whose
-distinctive words are all wrong; a live retrieval score is pending because
-`export.arxiv.org` returned 403 on 2026-12-02. The pre-recovery generated baseline was
-13/18 hits and 0.65 recall (fixed-query diagnostic: 18/18, 0.88, not comparable).
+distinctive words are all wrong. Since 2026-12-06, papers from a `ti:` query whose title
+actually matches are placed at the front of the pool, because early broad queries used
+to fill the ranking budget before a later exact-title query ran. The 2026-12-05
+generated-query run (13/18 hits, mean recall 0.67 including a retry) still missed three
+near-miss singles, so the recovery did not eliminate this risk. Fixed-query diagnostic:
+18/18, 0.88, not comparable.
 
 ### KI-11 — arXiv rate limits and robot blocks are real (medium)
 Sustained searches return HTTP 429. The client retries 4 attempts with 5/10/20 s
-backoff or `Retry-After`; evaluation spaces searches 5 s apart. A separate failure is
+backoff or `Retry-After`; evaluation spaces searches `--delay` seconds apart (5 s
+default; 15 s completed when 5 s hit 429 on 2026-12-05). A separate failure is
 HTTP 403, an IP-level robot block: on 2026-12-02 every API request from this machine
 returned 403 while the main site and PDF downloads still worked. `ArxivBlockedError`
-now reports the block without retrying, and evaluation records the question as failed
-rather than scoring it zero. Wait and retry later; do not raise the request rate.
+reports the block without retrying, and evaluation records the question as failed
+rather than scoring it zero. The block cleared by 2026-12-04 without a code change, so
+treat 403 as transient and wait; do not raise the request rate or rotate agents.
+Complex queries can also exceed the 10 s read timeout. Since 2026-12-04, a timeout or
+connection error on one query is logged and skipped, and the run continues with the
+papers other queries found; the error is re-raised only if every query failed.
+On 2026-12-05 a `--delay 5` evaluation hit 429 at 8/18; `--delay 15` completed. If
+arXiv sends a long `Retry-After`, the client sleeps that long and prints nothing, so a
+run can look hung; the two single-question retries took about an hour of wall clock for
+4–5 searches. Check the process and the `Searching arXiv for:` lines before restarting.
 
 ### KI-12 — Direct CLI search is exact-phrase only (low)
 `python -m researchos.main "phrase"` requires the exact phrase in title/abstract.
@@ -190,10 +202,10 @@ frontend then clears the stale session and asks the user to start again.
 
 ## F. Unverified items
 
-- Live retrieval scoring after query recovery and the five-query planner: blocked by
-  the 2026-12-02 arXiv 403. The planner itself was checked live with Groq.
-- A live web question end to end, including a follow-up, citation links, and evidence
-  rendering. The UI and API were checked with fakes and local HTTP requests.
+- Live retrieval scoring after query recovery and the five-query planner: **recorded
+  2026-12-06** (dev 13/17, recall@10 0.69, MRR 0.50; held-out remains 2026-12-05, 7/8).
+  The multi-paper questions still miss, so the recovery/planner gain is not
+  demonstrated.
 - Live `--ask --full-text` end to end with the ADR-0006 pipeline.
 - Real-paper PDF extraction quality.
 - Checker accuracy on the expanded cross-domain golden set.

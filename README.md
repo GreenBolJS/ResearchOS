@@ -151,12 +151,15 @@ Retrieval evaluation needs `GROQ_API_KEY` and `GROQ_MODEL` because it calls the 
     python -m researchos.evaluation
     python -m researchos.evaluation --file eval/heldout.json
     python -m researchos.evaluation --answers --limit 3
+    python -m researchos.evaluation --judge --output data/evals/dev.json
 
 For a credential-free offline diagnostic of a custom file that stores its own `queries`, pass `--fixed-queries`. This is not a score for the generated-query system.
 
 The report shows, per question, how many expected papers were retrieved (pooled recall), which are missing, and budgeted ranking metrics: recall@k, MRR@k, and nDCG@k for `--top-k` (default 10). With `--answers`, it also shows whether the answer cited those expected papers (answer coverage), plus the checker's supported/partial/unverified/unsupported counts from the run log. Claims the checker skipped are reported as unchecked and stay in the support-rate denominator.
 
-The last recorded generated-query baseline (2026-12-01, before the recovery changes) was 13/18 hits and mean recall 0.65; fixed queries scored 18/18 and 0.88, which is exactly why the default moved to generated queries. A fresh live run on 2026-12-02 returned HTTP 403 for all 18 questions (an IP-level robot block on `export.arxiv.org`), so there is no current score. The evaluator reports that block as an error instead of a zero score; rerun the command when access is restored.
+With `--judge`, an LLM grades every retrieved paper as relevant or not to the question, and the report adds precision and precision@k over the graded pool. Golden-list precision is not computed by default because the expected IDs are not exhaustive relevance labels. `--show-papers` prints every retrieved title and URL for diagnosis, and `--output PATH` writes a JSON run record (timestamp, package version, model, options, summary, and per-question queries, papers, metrics, and judgements).
+
+The latest recorded generated-query run (2026-12-06, title-priority ranking) completed 17 of 18 development questions and scored 13/17 hits, mean recall 0.71, recall@10 0.69, MRR@10 0.50, and nDCG@10 0.50; the LLM relevance judge measured precision 0.44 and precision@10 0.47. The same day's pre-fix run scored recall@10 0.56, MRR@10 0.14, and nDCG@10 0.24, so exact-title prioritization produced a measured ranking gain. Pooled recall varies between runs because the planner's queries vary. A later duplicate-promotion fix (a broad query finding the exact paper before the title query does) moved RAG and diffusion to rank 1 in the same six-question fixed-query diagnostic; it is not yet in a generated-query run. The last held-out run (2026-12-05) scored 7/8 hits and mean recall 0.88; it has not been re-run on the title-priority ranking because the Groq daily token limit was reached. If arXiv rate-limits, raise `--delay`; 15 seconds completed when 5 hit HTTP 429 on 2026-12-05. The evaluator reports a block as an error instead of a zero score.
 
 ## Limitations
 

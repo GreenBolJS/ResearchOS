@@ -59,10 +59,12 @@ Paper + optional data/text/<id>.txt
 ```
 question
   → generate_queries()             LLM: 3–5 phrases (list markers/quotes cleaned,
-                                   near-duplicates deduplicated, max 5; fallback:
-                                   question); may include up to three complete-title
-                                   ti: queries plus one broad phrase for multi-paper
-                                   questions, or an au: query for a known author
+                                   near-duplicates deduplicated, max 5; chat-shaped
+                                   replies, questions, and overlong plain phrases
+                                   rejected; fallback: question); may include up to
+                                   three complete-title ti: queries plus one broad
+                                   phrase for multi-paper questions, or an au: query
+                                   for a known author
   → for each phrase: search_arxiv(match="all_words"), every request paced by 3 s
       query form: (ti:"w" OR abs:"w") AND ... ; hyphen variants tried;
       stopwords dropped; oversmoothing/over-squashing normalized;
@@ -70,6 +72,8 @@ question
       if a query returns nothing, or a ti: query has no strong title match:
         search_arxiv(relaxed content words, match="any_words"); rank the OR
         candidates by exact query/title/abstract coverage; keep the best per_query
+      a timeout/connection error on one query is logged and skipped; the run
+      raises only if every query failed
   → dedupe by Paper.url
   → [--full-text] rank papers by keyword overlap of title+abstract with question;
       top 5: download → extract_text → strip references → split at section
@@ -161,14 +165,19 @@ eval/questions.json (dev) or eval/heldout.json (held-out)
                  coverage from cited papers; count verdicts plus unchecked_claims
   → measure_recall(): expected arXiv IDs vs retrieved URLs
   → measure_ranking(): recall@k, MRR@k, nDCG@k over the first --top-k URLs
+  → judge_relevance() (--judge): LLM grades every retrieved paper; precision and
+    precision@k over the graded pool
   → print per-question pooled recall, budgeted ranking, missing IDs; summary hits,
-    mean recall, hits@k, recall@k/MRR/nDCG, and with --answers: answer coverage,
-    coverage hits, claims, support rate, verdicts
+    mean recall, hits@k, recall@k/MRR/nDCG, judged precision, and with --answers:
+    answer coverage, coverage hits, claims, support rate, verdicts
+  → write_report() (--output): JSON record with metadata, options, summary, results
 ```
 
 - `paper_key()` strips the `/abs/` prefix and trailing `vN`.
 - Default spacing is 5 s between searches; `--delay 0` is possible but may trigger 429s.
-- Evaluation logs are written to a temporary directory and deleted afterwards.
+  A rate-limited run should raise `--delay` (15 s completed on 2026-12-05).
+- Evaluation logs are written to a temporary directory and deleted afterwards;
+  `--output` keeps a durable JSON record.
 
 ## 8. Identity and caching
 
