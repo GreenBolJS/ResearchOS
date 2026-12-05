@@ -111,6 +111,10 @@ Format loosely follows Keep a Changelog. The project has no tagged releases yet.
   deployment, and five ADRs. `context.md` rewritten as a stable overview.
 
 ### Changed
+- Rewrote `README.md` as a complete user guide: what the system does, how the pipeline
+  works, install and configuration, CLI and web API reference, data layout, recorded
+  evaluation results and caveats, testing, project layout, limitations, and
+  troubleshooting.
 - Planner queries normalize Unicode dashes (U+2010–U+2015 and U+2212) to an ASCII
   hyphen and collapse whitespace. The 2026-12-06 dev run planned
   `deep graph neural networks over‑smoothing` with a non-breaking hyphen, which arXiv

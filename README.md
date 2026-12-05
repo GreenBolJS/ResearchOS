@@ -1,201 +1,579 @@
 # ResearchOS
 
-ResearchOS is an autonomous academic research assistant. It searches arXiv, downloads and reads papers, summarizes them with an LLM, and answers research questions with cited sources.
+**Ask a research question. Get a short answer grounded in arXiv papers, with citations you can inspect.**
 
-**Status:** early development. Runs locally from the command line or an optional
-localhost browser UI.
+ResearchOS is a local Python research assistant for arXiv. Give it a question and it
+plans searches, retrieves papers, optionally reads relevant full-text passages, writes a
+short answer with numbered citations, and checks each cited claim against the source. It
+has a command-line interface and an optional localhost browser UI.
 
-## Features
+It is built for literature triage: fast enough to orient you, and honest enough to show
+what it found, what it cited, and what it could not verify.
 
-- Search arXiv by exact phrase in titles and abstracts, sorted by relevance or date
-- Save search results as JSON and reload them later
-- Download paper PDFs and extract their text
-- Summarize papers with an LLM (Groq)
-- Ask a research question: the agent plans searches, gathers papers, and writes an answer citing numbered sources
-- Ask follow-up questions in the same session with `--follow-up`, reusing the loaded sources
-- Use the same multi-turn conversation in a clean, classic browser UI (`researchos-web`)
-- Read hybrid-ranked passages from the top five papers with `--full-text`
-- Save a JSON record of each `--ask` run with `--log`
-- Measure retrieval and citation quality on a small golden question set
+**Status:** early development (`0.1.0`). The CLI, web UI, and evaluation harness are
+implemented; **268 offline tests pass**. There is no database, hosted service, or
+ResearchOS account. Runtime files stay under `data/`; network requests go to arXiv and
+Groq, plus the one-time sentence-transformer model download used by `--full-text`.
 
-## Setup
+**Contents:** [What it does](#what-it-does) · [How it works](#how-it-works) ·
+[Install](#install) · [Quick start](#quick-start) · [CLI](#cli-reference) ·
+[Web UI](#web-ui) · [Data](#data-and-storage) · [Evaluation](#evaluation) ·
+[Tests](#tests) · [Project layout](#project-layout) ·
+[Limitations](#limitations-and-safety) · [Troubleshooting](#troubleshooting) ·
+[Documentation](#documentation)
 
-Requires Python 3.10 or newer and a free Groq API key (console.groq.com) for the AI features.
+## What it does
 
-1. Clone the repository and enter it:
+- **Search arXiv.** Search titles and abstracts by exact phrase, use `ti:`, `au:`, and
+  `abs:` fields, sort by relevance or date, and save or reload results as JSON.
+- **Download and read papers.** Fetch PDFs, extract their text, and detect empty or
+  scanned PDFs.
+- **Summarize papers.** Generate a 4–6 sentence summary with Groq, using extracted full
+  text when available and the abstract otherwise. Summaries are cached on disk.
+- **Answer research questions.** The agent writes 3–5 search queries, gathers and
+  deduplicates papers, and produces a short numbered answer that cites its sources.
+- **Read beyond abstracts.** With `--full-text`, hybrid BM25 + dense retrieval selects
+  the most relevant passages from the top five papers.
+- **Check citations.** A second LLM call supplies a supporting quote for each cited
+  claim; code verifies that the quote actually appears in the paper. Verdicts are
+  `SUPPORTED`, `PARTIAL`, `UNVERIFIED`, or `UNSUPPORTED`.
+- **Follow up in the same session.** Follow-ups reuse the papers already loaded, with
+  the last two turns as context, and do not search arXiv again.
+- **Use a browser UI.** The localhost UI runs the same pipeline, links citations to
+  sources, and shows a claim-level citation panel with verified and rejected quotes.
+- **Inspect every run.** `--log` writes queries, papers, excerpts, answers, checker
+  output, and verdicts to JSON.
+- **Measure quality.** The evaluation command scores generated-query retrieval with
+  pooled recall, recall@k, MRR, nDCG, optional LLM-judged precision, and optional answer
+  coverage/citation support.
 
-       git clone <your-repo-url>
-       cd ResearchOS
+## How it works
 
-2. Create and activate a virtual environment:
+```text
+Research question
+      │
+      ▼
+1. Plan        LLM → 3–5 arXiv queries (broad, specific, and known-title fields)
+      │
+      ▼
+2. Retrieve    search → recover weak/empty queries → deduplicate → rank
+      │
+      ▼
+3. Read        optional: top 5 PDFs → section-aware chunks → hybrid passage ranking
+      │
+      ▼
+4. Answer      short numbered list, using only the retrieved sources
+      │
+      ▼
+5. Verify      renumber citations → checker quotes evidence → code verifies quotes
+      │
+      ▼
+6. Show        answer, sources, verdicts, and optional JSON run log
+```
 
-       python3 -m venv venv
-       source venv/bin/activate
+### Planning
 
-3. Install dependencies:
+The LLM turns the question into three to five short arXiv phrases. It is asked for a
+broad topic phrase, a specific task or mechanism, and up to three complete-title `ti:`
+queries for landmark papers it recognizes. A partial title can match too many newer
+papers, so complete titles are preferred. Planner lines that are chat replies,
+questions, empty, or overlong are filtered out; if nothing usable remains, the original
+question is used as a fallback. Unicode dashes are normalized to `-`.
 
-       pip install -e ".[dev]"
+### Retrieval
 
-   This installs the project in editable mode, registers the `researchos`,
-   `researchos-eval`, and `researchos-web` commands, and installs the test
-   dependencies. `requirements.txt` is a one-line alias for the same command.
+Plain phrases are searched in title/abstract with **AND** semantics; `ti:` and `au:`
+target titles and authors directly. Results are deduplicated across queries. If a
+phrase returns nothing, or a title query returns only weak title matches, the client
+retries with OR semantics and reranks candidates by title/abstract coverage.
 
-   `--full-text` uses `sentence-transformers`, so this install pulls in `torch`
-   (hundreds of MB) and the first `--full-text` run downloads a ~90 MB model.
+Exact-title hits are prioritized. A paper found by a broad query is promoted when a
+later title query confirms it, so a strong title hit is not stranded behind newer
+papers. All requests, including recovery searches, share the same pacing delay. A
+single timed-out query does not abort the whole search; the agent keeps the papers it
+already found and only fails if every query fails.
 
-4. Create your local settings file and fill in your values:
+### Full-text reading
 
-       cp .env.example .env
+With `--full-text`, the five papers whose titles and abstracts best match the question
+are downloaded and extracted. Text is split at section headings into roughly
+1,000-character chunks with 150-character overlap and tagged as abstract, method,
+experiments, or conclusion. Every chunk is scored with a blend of BM25 and dense
+sentence embeddings (`all-MiniLM-L6-v2`), multiplied by a section weight that favors
+methods and experiments. The three best chunks per paper are used. If the dense model
+is unavailable, the system warns and falls back to BM25 plus section weights.
 
-   The file needs two lines (never commit this file):
+### Answering and citation checking
 
-       GROQ_API_KEY=your-key-here
-       GROQ_MODEL=model-name-here
+The answer prompt asks for 120–220 words: a short opening sentence followed by 3–6
+numbered items, each with at most two citations. The model is told to use only the
+provided sources and to say when the sources do not address part of the question.
 
-## Usage
+Citations are renumbered in order of appearance. A second LLM call checks each cited
+line and must quote the supporting phrase. Code then verifies that the quote actually
+appears in the cited paper's title, abstract, or excerpts. Quotes the checker supplied
+but code could not find are marked `rejected`. Claims the checker skipped are reported
+as `unchecked` instead of being silently treated as supported.
 
-Search and save results:
+A verified quote proves the text exists in the cited paper, not that the paper proves
+the claim. Read the evidence for anything important.
 
-    python -m researchos.main "graph neural networks" --max-results 5 --save
+### Follow-ups and the web UI
 
-Newest papers first:
+`--follow-up` keeps the first question's papers loaded. Each follow-up is answered from
+the same source set with the last two question/answer turns as context; no new arXiv
+search is made. The browser UI runs the same first-question and follow-up pipeline,
+adds citation links, a session source rail, and a claim-level panel with each verdict,
+verified quote, rejected quote, and skipped claim.
 
-    python -m researchos.main "graph neural networks" --sort newest
+## Install
 
-Search a known paper title or author with arXiv fields:
+### Requirements
 
-    python -m researchos.main 'ti:"attention is all you need"'
-    python -m researchos.main 'au:goodfellow ti:"generative adversarial networks"'
+| Requirement | Notes |
+|---|---|
+| Python | **3.10+**; the audited machine runs 3.14.5 |
+| Groq API key | Required for summaries, `--ask`, and generated-query evaluation |
+| Network | HTTPS to `export.arxiv.org`, `arxiv.org` (PDFs), and `api.groq.com` |
+| Disk | PDFs, text, summaries, and run logs under `data/`; `--full-text` also downloads a sentence-transformer model |
 
-Quote multi-word field values; plain search phrases are unchanged.
+A free Groq key is available at [console.groq.com](https://console.groq.com). The only
+secret is `GROQ_API_KEY`; it is read from `.env` and never written to run logs.
 
-Reload a saved search:
+### Setup
 
-    python -m researchos.main --load data/searches/FILE.json
+```bash
+git clone https://github.com/GreenBolJS/ResearchOS.git
+cd ResearchOS
 
-Download PDFs and extract text:
+python3 -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
 
-    python -m researchos.main "graph neural networks" --extract
+pip install -e ".[dev]"
+cp .env.example .env
+```
 
-Summarize each paper:
+Edit `.env` and fill in both values:
 
-    python -m researchos.main "graph neural networks" --max-results 2 --extract --summarize
+```dotenv
+GROQ_API_KEY=your-key-here
+GROQ_MODEL=openai/gpt-oss-120b
+```
 
-Ask a research question:
+`GROQ_MODEL` can be any Groq chat-completion model; the recorded evaluation runs used
+`openai/gpt-oss-120b`. Never commit `.env`.
 
-    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?"
+The editable install registers three commands: `researchos`, `researchos-eval`, and
+`researchos-web`. `python -m researchos.main`, `python -m researchos.evaluation`, and
+`python -m researchos.web` remain equivalent. `requirements.txt` is a one-line alias
+for the same editable install.
 
-Keep the papers loaded and ask follow-up questions:
+`--full-text` depends on `sentence-transformers`, so the install pulls in `torch`
+(hundreds of MB) and the first full-text run downloads a roughly 90 MB MiniLM model.
+Search, PDF extraction, and the web UI's abstract-only mode do not need that model.
 
-    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --follow-up
+Verify the installation:
 
-Use the browser UI for the same multi-turn conversation:
+```bash
+python -m pytest -q
+python -m researchos.main --help
+python -m researchos.web --help
+```
 
-    python -m researchos.web
-    # or, after an editable install:
-    researchos-web --open
+## Quick start
 
-It serves `http://127.0.0.1:8000/` by default. The first question searches arXiv;
-follow-ups reuse the loaded papers. Conversations live in memory and end when the
-server stops. There is no authentication, so keep it on localhost.
+```bash
+# Search and save the results as JSON.
+python -m researchos.main "graph neural networks" --max-results 5 --save
 
-Read the top papers' full text as well, and show the verified quotes:
+# Search a known title or author with arXiv fields.
+python -m researchos.main 'ti:"Attention Is All You Need"'
+python -m researchos.main 'au:goodfellow ti:"Generative Adversarial Networks"'
 
-    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence
+# Download a PDF, extract its text, and summarize it.
+python -m researchos.main 'ti:"Attention Is All You Need"' --extract --summarize
 
-Save a JSON record of the run for debugging:
+# Ask a research question and print verified/rejected evidence quotes.
+python -m researchos.main --ask \
+  "What approaches reduce over-smoothing in graph neural networks?" \
+  --show-evidence
 
-    python -m researchos.main --ask "What approaches reduce over-smoothing in graph neural networks?" --full-text --show-evidence --log
+# Read full-text passages and save the complete run log.
+python -m researchos.main --ask \
+  "What approaches reduce over-smoothing in graph neural networks?" \
+  --full-text --show-evidence --log
 
-Run `python -m researchos.main --help` for all options. After an editable install,
-`researchos --help`, `researchos-eval --help`, and `researchos-web --help` are
-equivalent.
+# Start the browser UI.
+python -m researchos.web --open
 
-## Project structure
+# Score retrieval on the development set.
+python -m researchos.evaluation
+```
 
-- `researchos/main.py` - command-line interface
-- `researchos/web.py` - localhost JSON API and static server
-- `researchos/webui/` - vanilla HTML/CSS/JS conversation UI
-- `researchos/config.py` - paths and settings loaded from `.env`
-- `researchos/models.py` - the `Paper` data model
-- `researchos/ingestion/` - arXiv search and PDF downloading
-- `researchos/processing/` - PDF text extraction, passage selection, and summarization
-- `researchos/llm/` - the Groq API client (the only code that talks to the LLM)
-- `researchos/agents/` - the research agent behind `--ask`
-- `researchos/evaluation.py` - golden-set evaluation command
-- `researchos/storage/` - saving papers and run records as JSON
-- `eval/` - golden questions with expected arXiv papers
-- `tests/` - automated tests (no internet or API key needed)
-- `data/` - local downloads and outputs (not tracked by Git)
+## CLI reference
 
-## How `--ask` works
+```bash
+python -m researchos.main [QUERY] [options]
+```
 
-1. The LLM turns your question into three to five short arXiv search phrases: one broad topic, one naming a specific task or mechanism, and, for landmark papers it recognizes, up to three `ti:` queries with complete titles. A partial title matches too many newer papers, so the full title is required. `ti:` searches titles and `au:` searches authors directly instead of only title/abstract keywords.
-2. Each phrase is searched and the papers are deduplicated. If a phrase returns nothing, or a title query returns only weak title matches, the client retries its content words with OR semantics, ranks those candidates by title/abstract coverage, and uses the best ones. Every request is paced by the same arXiv delay.
-3. With `--full-text`, the five papers whose titles and abstracts best match the question are downloaded and their text extracted. Each paper is split at section headings into ~1,000-character chunks with 150-character overlap, tagged abstract/method/experiments/conclusion. Every chunk of all five papers is then scored with a blend of BM25 and dense sentence embeddings (`all-MiniLM-L6-v2`), multiplied by a section weight that favors method and experiments. The three best chunks per paper are used, and the abstract is not re-selected because it is already in the source text. Every chunk's BM25, dense, and final score is written to the run log.
-4. The LLM answers using only the retrieved abstracts and full-text excerpts, as a short numbered list with citations like [1].
-5. Citations are renumbered in order of appearance. A second LLM call checks each cited line, must quote the supporting phrase, and flags claims whose source is limited to a narrower setting. Code verifies the quote really appears in the cited paper's title, abstract, or excerpts.
-6. With `--show-evidence`, verified quotes are printed under each cited line; quotes the checker supplied but code could not find in the source are printed as `rejected`.
-7. With `--log`, the whole run is saved to `data/runs/` as JSON: search phrases, retrieved papers, full-text excerpts, raw answer, checker reply, parsed judgements, verified and rejected quotes, and final verdicts.
-8. With `--follow-up`, the papers stay loaded. Each follow-up is answered from the same source set, with the last two question/answer turns as context. Each turn is citation-checked and its sources are printed. Press Enter on an empty line (or type `exit`) to leave. Follow-ups do not search arXiv again, so they stay fast and grounded in the original papers.
-9. The browser UI runs the same first-question and follow-up pipeline. It renders citations as links to the cited papers, shows a source rail for the session, and can display verified and rejected quotes. Each answer also has a claim-level citation-check panel: every cited line with its verdict, verified quotations, rejected quotations, and any claim the checker skipped, so weak support is visible without turning evidence lines on. The session ID lives in `sessionStorage`; the server keeps conversations in memory (at most 25) and clears them on restart.
+`QUERY` is optional when `--load` or `--ask` is used. With neither a query nor
+`--load`/`--ask`, argparse exits with code 2.
+
+| Flag | Default | Behavior |
+|---|---|---|
+| `QUERY` | — | Exact-phrase arXiv search over title/abstract |
+| `--max-results N` | `5` | Number of papers to request; ignored by `--load` |
+| `--sort {relevance,newest}` | `relevance` | arXiv result order |
+| `--save` | off | Save results to `data/searches/`; ignored by `--load` |
+| `--load FILE` | — | Show papers from a saved JSON file instead of searching |
+| `--download` | off | Download each paper's PDF to `data/pdfs/` |
+| `--extract` | off | Download if needed and extract text to `data/text/` |
+| `--summarize` | off | Summarize each paper with Groq; needs credentials |
+| `--ask QUESTION` | — | Run the research agent on a question |
+| `--show-evidence` | off | With `--ask`: print verified and rejected quotes under cited lines |
+| `--full-text` | off | With `--ask`: read hybrid-ranked passages from the top five papers |
+| `--log` | off | With `--ask`: write a JSON run log to `data/runs/` |
+| `--follow-up` | off | With `--ask`: keep sources loaded and answer follow-ups interactively |
+
+**Flag interactions**
+
+- `--ask` takes precedence over the positional query; other non-ask flags are ignored.
+- `--follow-up` without `--ask` is a usage error (exit 2).
+- `--show-evidence`, `--full-text`, and `--log` without `--ask` are accepted but have no
+  effect.
+- `--max-results` and `--save` do not apply to `--load`.
+- `--extract` downloads the PDF when needed and prints both the PDF and text paths;
+  `--download` stops after the PDF.
+- `--summarize` can be combined with search, `--load`, `--download`, and `--extract`.
+
+**Exit codes**
+
+| Code | Meaning |
+|---|---|
+| `0` | Success, including “no papers found” and “no citations” |
+| `1` | Missing Groq credentials, arXiv/network error, failed load, or one or more download/extract/summary failures |
+| `2` | Argument error, including `--follow-up` without `--ask` |
+
+A citation-check failure does not change the exit code; the answer is printed with a
+warning. Paper listings, answers, source lists, and summaries go to **stdout**.
+Progress, warnings, errors, and log paths go to **stderr**, so shell pipelines stay
+clean.
+
+The follow-up prompt reads from stdin. An empty line, `exit`, `quit`, EOF, or Ctrl-C
+ends the loop. An LLM error on one turn prints the error and keeps the session open.
+
+## Web UI
+
+```bash
+python -m researchos.web                 # http://127.0.0.1:8000/
+python -m researchos.web --open          # open a browser
+python -m researchos.web --port 8765     # choose another port
+researchos-web --host 127.0.0.1          # console script after install
+```
+
+The server is single-user, localhost-only, and has **no authentication**. It is a
+convenience interface for one person on one machine, not a service to expose.
+
+The frontend is plain HTML/CSS/JS with no build step. It shows:
+
+- the search plan and retrieved papers for the session;
+- answers with numbered citations linked to their sources;
+- a source rail for the session;
+- verified and rejected evidence quotes;
+- a collapsible claim-level citation panel with verdicts and skipped claims;
+- a stale-session recovery path after a server restart.
+
+Conversations live in memory in a bounded store of 25, evicted oldest first. The
+browser keeps the session ID in `sessionStorage`; restarting the server loses every
+conversation. The threaded HTTP server serializes research work so arXiv and Groq
+pacing stays predictable. Request bodies are limited to 64 KiB.
+
+### JSON API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Status, whether Groq is configured, model, session count |
+| `POST` | `/api/sessions` | Start a conversation with `{question, full_text?, show_evidence?}` |
+| `GET` | `/api/sessions/<id>` | Fetch a conversation |
+| `POST` | `/api/sessions/<id>/messages` | Ask a follow-up with `{message, show_evidence?}` |
+| `DELETE` | `/api/sessions/<id>` | Delete a conversation |
+| `GET` | `/` or `/index.html` | Browser UI |
+| `GET` | `/static/<file>` | CSS, JS, or SVG asset |
+
+`POST /api/sessions` runs the same pipeline as `--ask`. Follow-up messages reuse the
+papers loaded by the first question and never search arXiv again. `full_text` applies
+only when the session is created; `show_evidence` can change per turn. Unknown sessions
+return `404`; invalid input returns `400`; missing credentials or an arXiv block returns
+`503`; transport and LLM failures return `502`. See
+[`docs/API_SPEC.md`](docs/API_SPEC.md) for payloads and full error semantics.
+
+## Data and storage
+
+There is no database. Runtime data is written as files under `data/`, which is
+gitignored; the question sets live in the tracked `eval/` directory.
+
+| Path | Created by | Contents |
+|---|---|---|
+| `data/searches/` | `--save` | Saved paper lists as JSON |
+| `data/pdfs/` | `--download`, `--extract` | Downloaded PDFs named by arXiv ID |
+| `data/text/` | `--extract` | Extracted paper text |
+| `data/summaries/` | `--summarize` | Cached summaries, reused on later runs |
+| `data/runs/` | `--log` | Complete `--ask` run records |
+| `data/evals/` | `--output` (example path) | Evaluation run records; any path is allowed |
+| `eval/` | repository | Golden question sets, tracked by Git |
+
+Run logs and evaluation records are plain JSON. Run logs include abstracts, excerpts,
+raw answers, checker replies, and verdicts; evaluation records include queries, papers,
+metrics, and judgements. Review them before sharing. Saved summaries are keyed by arXiv
+ID and are reused without another LLM call.
 
 ## Evaluation
 
-`eval/questions.json` holds the 18-question development set: a question, the arXiv IDs of papers that should be relevant, and an optional note. The published evaluation uses **LLM-generated queries**, because that is the path `--ask` runs. The golden set no longer stores human-tuned queries, and the planner prompt does not name evaluation papers, so the score is not doped by authored query strings or prompt hints.
+The evaluation harness measures the path a user actually runs, not a hand-tuned
+retrieval script.
 
-`eval/heldout.json` is a disjoint eight-question set (LoRA, chain-of-thought, CLIP, batch normalization, dropout, Whisper, BERT, GPT-3) for a final generalization check. Report it separately; do not tune on it.
+### Question sets
 
-Retrieval evaluation needs `GROQ_API_KEY` and `GROQ_MODEL` because it calls the planner. Searches are spaced 5 seconds apart, and arXiv rate limits (HTTP 429) are retried with exponential backoff:
+- `eval/questions.json` — 18 development questions across GNNs, transformers,
+  retrieval, reinforcement learning, diffusion, and GANs.
+- `eval/heldout.json` — 8 disjoint questions (LoRA, chain-of-thought, CLIP, batch
+  normalization, dropout, Whisper, BERT, GPT-3) for a separate generalization check.
 
-    python -m researchos.evaluation
-    python -m researchos.evaluation --file eval/heldout.json
-    python -m researchos.evaluation --answers --limit 3
-    python -m researchos.evaluation --judge --output data/evals/dev.json
+**LLM-generated queries are the default.** The development set no longer stores
+human-tuned queries, and the planner prompt does not name evaluation papers. Do not
+tune on the held-out set; report it separately.
 
-For a credential-free offline diagnostic of a custom file that stores its own `queries`, pass `--fixed-queries`. This is not a score for the generated-query system.
+### Metrics
 
-The report shows, per question, how many expected papers were retrieved (pooled recall), which are missing, and budgeted ranking metrics: recall@k, MRR@k, and nDCG@k for `--top-k` (default 10). With `--answers`, it also shows whether the answer cited those expected papers (answer coverage), plus the checker's supported/partial/unverified/unsupported counts from the run log. Claims the checker skipped are reported as unchecked and stay in the support-rate denominator.
+| Metric | Meaning |
+|---|---|
+| Pooled recall | Fraction of expected arXiv IDs found anywhere in the retrieved pool |
+| Hits@k | Fraction of questions with at least one expected paper in the top `k` |
+| Recall@k | Fraction of expected IDs found in the top `k` |
+| MRR@k | Reciprocal rank of the first expected paper |
+| nDCG@k | Rank quality with binary relevance and ideal ordering |
+| Judged precision | Fraction of graded retrieved papers an LLM marks relevant (`--judge`) |
+| Answer coverage | Fraction of expected papers actually cited by the answer (`--answers`) |
+| Citation support | Supported/partial/unverified/unsupported claim counts (`--answers`) |
 
-With `--judge`, an LLM grades every retrieved paper as relevant or not to the question, and the report adds precision and precision@k over the graded pool. Golden-list precision is not computed by default because the expected IDs are not exhaustive relevance labels. `--show-papers` prints every retrieved title and URL for diagnosis, and `--output PATH` writes a JSON run record (timestamp, package version, model, options, summary, and per-question queries, papers, metrics, and judgements).
+Pooled recall alone hides ranking: a paper at rank 1 and a paper at rank 20 both count.
+Use recall@k, MRR, and nDCG to compare ranking changes. Expected-ID lists are a sample,
+not exhaustive relevance labels, so precision is deliberately not computed by default.
+`--judge` supplies opt-in precision over the retrieved pool, using title plus the first
+700 characters of abstract only.
 
-The latest recorded generated-query run (2026-12-06, title-priority ranking) completed 17 of 18 development questions and scored 13/17 hits, mean recall 0.71, recall@10 0.69, MRR@10 0.50, and nDCG@10 0.50; the LLM relevance judge measured precision 0.44 and precision@10 0.47. The same day's pre-fix run scored recall@10 0.56, MRR@10 0.14, and nDCG@10 0.24, so exact-title prioritization produced a measured ranking gain. Pooled recall varies between runs because the planner's queries vary. A later duplicate-promotion fix (a broad query finding the exact paper before the title query does) moved RAG and diffusion to rank 1 in the same six-question fixed-query diagnostic; it is not yet in a generated-query run. The last held-out run (2026-12-05) scored 7/8 hits and mean recall 0.88; it has not been re-run on the title-priority ranking because the Groq daily token limit was reached. If arXiv rate-limits, raise `--delay`; 15 seconds completed when 5 hit HTTP 429 on 2026-12-05. The evaluator reports a block as an error instead of a zero score.
+### Commands
 
-## Limitations
+```bash
+# Development set with generated queries (requires Groq).
+python -m researchos.evaluation
 
-- By default `--ask` reads abstracts only. `--full-text` adds three ~1,000-character excerpts from each of the top five papers, not the whole paper.
-- Full-text passages are ranked by BM25 plus dense embeddings with a section multiplier. Heading detection is still heuristic, so bold list items in some PDFs are read as headings, and a section may be tagged `other`.
-- The dense side needs a local model. If `sentence-transformers` or its weights are unavailable, `--full-text` warns and ranks with BM25 plus section weights only.
-- LLMs can attach a real citation to a claim the paper does not support. Always check important claims against the cited abstract.
-- Summaries use only the first 12,000 characters of a paper, so conclusions may be missed.
-- Plain searches match exact phrases, so unusual wording can miss relevant papers. Use `ti:` or `au:` fields for a known title or author.
-- PDF text extraction is imperfect, and scanned PDFs have no extractable text.
-- The citation check is itself an LLM, so it can be wrong. It reduces, but does not remove, the need to verify claims yourself.
-- A verified quote proves the text exists in the cited paper, not that it proves the claim. Read the evidence (`--show-evidence`) for anything important. Rejected quotes are shown only with `--show-evidence` and recorded in run logs.
-- Run logs contain full abstracts and excerpts; review them before sharing.
-- Follow-ups reuse the papers found for the first question. If those papers do not cover a new topic, the answer says so instead of searching again.
-- The browser UI is single-user and localhost-only. It has no login, and conversations are lost when the server restarts or after 25 sessions. Do not expose it to an untrusted network.
-- Citation numbers are renumbered for each answer, so the same paper can have a different number between turns. The sources are printed after every answer.
-- The evaluation sets are small: 18 development questions and 8 held-out questions. Generated-query scores vary with the model and are directional, not statistically meaningful. The expected-ID lists are not exhaustive, so a valid paper outside the list is not counted; precision is deliberately not reported.
-- arXiv relevance search can still bury canonical papers whose titles are reused by many newer papers when a query has no field hint. Use `ti:` for an exact title or `au:` for an author. Query recovery handles a near-miss title or a zero-result phrase, but a title the model does not know at all can still fall back to plain phrases.
-- arXiv asks for at most one request every 3 seconds. Long evaluations can still hit temporary HTTP 429 rate limits; the client retries with backoff. A 403 is an IP-level robot block, not a rate limit: the evaluator reports it as an error and does not increase the request rate.
+# Held-out generalization check; report separately.
+python -m researchos.evaluation --file eval/heldout.json
+
+# Grade retrieved-paper relevance and save a durable JSON record.
+python -m researchos.evaluation --judge --output data/evals/dev.json
+
+# Run the full answer and citation check (slower, more API calls).
+python -m researchos.evaluation --answers --limit 3
+
+# Print every retrieved title and URL for a diagnosis run.
+python -m researchos.evaluation --limit 1 --show-papers
+
+# No-LLM diagnostic for a custom file that stores its own queries.
+python -m researchos.evaluation --file custom.json --fixed-queries
+```
+
+Defaults: generated queries, `--per-query 4`, `--delay 5`, `--top-k 10`, all questions,
+and `eval/questions.json`. The exit code is 0 only if every question completed without
+error. `--fixed-queries` and `--generated-queries` are mutually exclusive;
+`--generated-queries` is a deprecated no-op because generated queries are now the
+default.
+
+`--fixed-queries` is a no-LLM diagnostic (it still calls arXiv), not a score for the
+generated-query system. It is useful for holding queries constant while changing ranking
+code.
+
+### Recorded results
+
+These are real recorded runs, not estimates. The two dev rows used generated queries on
+the same day and model; their pooled recall differs because the planner wrote different
+queries. The held-out row predates the 2026-12-06 ranking changes.
+
+| Date | Run | Completed | Hits | Mean recall | Recall@10 | MRR@10 | nDCG@10 | Precision (all/@10) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | Dev, pre-ranking-fix, judged | 18/18 | 16/18 | 0.80 | 0.56 | 0.14 | 0.24 | 0.44 / 0.44 |
+| 2026-12-06 | Dev, title priority + deeper fetch, judged | 17/18 | 13/17 | 0.71 | 0.69 | 0.50 | 0.50 | 0.44 / 0.47 |
+| 2026-12-05 | Held-out, generated queries | 8/8 | 7/8 | 0.88 | 0.63 | 0.23 | 0.32 | — |
+
+The one failed development question hit Groq's daily token limit before planning; it is
+excluded from the means, not scored as zero. Exact-title prioritization and deeper title
+fetching raised recall@10, MRR, and nDCG on the same day. Pooled recall moved the other
+way because the planner's queries changed.
+
+A controlled diagnostic held one run's six affected query sets constant and reran them
+with `--fixed-queries`:
+
+| Diagnostic run | Hits@10 | Recall@10 | MRR@10 | nDCG@10 |
+|---|---:|---:|---:|---:|
+| Pre-fix code, same six queries | 1/6 | 0.17 | 0.02 | 0.05 |
+| Title priority + deeper fetch | 4/6 | 0.46 | 0.67 | 0.50 |
+| + duplicate promotion | 6/6 | 0.79 | 1.00 | 0.83 |
+
+RAG moved from rank 11 to 1 and diffusion from 14 to 1 after duplicate promotion. This
+is a diagnostic, not a generated-query headline. The latest generated-query dev score
+still predates duplicate promotion; held-out has not been rerun on the new ranking code.
+
+The last `--answers` baselines are from 2026-12-01: GNN coverage 2/8 with 8/12 claims
+supported, and cross-domain coverage 1/4 with 12/20 supported. They predate the current
+generated-query default and should be treated as historical.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Current result: **268 passed in 0.15 s**, exit 0, on Python 3.14.5 (2026-12-06). The
+suite is offline: it makes no arXiv or Groq calls, needs no API key, and does not
+download embedding weights. It covers CLI wiring, arXiv parsing and retries, PDF
+download/extraction, chunking, hybrid ranking, summarization, citation parsing and quote
+verification, the research agent, storage formats, the web API, and evaluation metrics.
+See [`docs/TESTING.md`](docs/TESTING.md) for the per-file inventory and test strategy.
+
+## Project layout
+
+| Path | Role |
+|---|---|
+| `researchos/main.py` | Command-line interface, output, and follow-up loop |
+| `researchos/evaluation.py` | Golden-set evaluation, metrics, judge, run records |
+| `researchos/web.py` | Localhost JSON API and static server |
+| `researchos/webui/` | Vanilla HTML/CSS/JS conversation UI |
+| `researchos/config.py` | Project paths and `.env` settings |
+| `researchos/models.py` | `Paper` data model |
+| `researchos/agents/research_agent.py` | Query planning, retrieval, answer pipeline, sessions |
+| `researchos/agents/citations.py` | Citation parsing, renumbering, quote verification, verdicts |
+| `researchos/ingestion/arxiv_client.py` | arXiv query building, HTTP, retries, parsing |
+| `researchos/ingestion/pdf_downloader.py` | PDF download and caching |
+| `researchos/processing/pdf_text.py` | PDF text extraction and scanned/empty detection |
+| `researchos/processing/chunking.py` | Section-aware text chunking |
+| `researchos/processing/hybrid.py` | BM25 + dense passage ranking with section weights |
+| `researchos/processing/passages.py` | Legacy keyword passage selector |
+| `researchos/processing/summarizer.py` | Cached per-paper LLM summaries |
+| `researchos/llm/groq_client.py` | The only module that calls Groq; typed errors and retries |
+| `researchos/storage/json_store.py` | Save/load paper lists |
+| `researchos/storage/run_store.py` | `--ask` run records |
+| `eval/` | Development and held-out question sets |
+| `tests/` | Offline test suite |
+| `data/` | Local downloads, logs, and evaluation records (gitignored) |
+| `docs/` | Architecture, API, testing, evaluation, status, and decision records |
+
+## Limitations and safety
+
+### Retrieval
+
+- By default `--ask` reads abstracts only. `--full-text` adds three roughly
+  1,000-character excerpts from each of the top five papers, not whole papers.
+- Heading detection is heuristic; bold list items in some PDFs are read as headings,
+  and a section may be tagged `other`.
+- If `sentence-transformers` or its weights are unavailable, full-text ranking falls
+  back to BM25 plus section weights and prints a warning.
+- Plain searches use exact phrases. Unusual wording can miss relevant papers; use `ti:`
+  or `au:` for a known title or author.
+- arXiv relevance search can bury canonical papers when many newer papers reuse a
+  title. Complete-title `ti:` queries and exact-title prioritization help, but a title
+  the planner does not know can still fall back to plain phrases.
+- Multi-paper questions remain the weak spot. The 2026-12-06 dev run still missed
+  specific expected papers for over-smoothing approaches (0/6), deep-GNN limits (0/3),
+  GNN architectures (2/4), and topology (1/2).
+- arXiv asks for at most one request every 3 seconds. Temporary HTTP 429 responses are
+  retried with exponential backoff; a 403 is an IP-level robot block, reported as an
+  error and not bypassed.
+- The client can wait silently during backoff, so a long run may look hung. Check the
+  process and the `Searching arXiv for:` lines before assuming a stall.
+
+### Answers and evidence
+
+- An LLM can attach a real citation to a claim the paper does not support. Always check
+  important claims against the abstract or paper.
+- The citation checker is itself an LLM and can be wrong. It reduces, but does not
+  remove, the need to verify claims.
+- A verified quote proves the text exists in the cited paper, not that the quote proves
+  the claim. Read the evidence for anything important.
+- Claims the checker skipped are reported as unchecked; they are not silently counted
+  as supported.
+- Summaries use only the first 12,000 characters of extracted text, so conclusions may
+  be missed.
+- PDF extraction is imperfect, and scanned PDFs have no extractable text.
+- Follow-ups reuse the papers found for the first question. If those papers do not cover
+  a new topic, the answer says so instead of searching again.
+- Citation numbers are renumbered per answer, so the same paper can have a different
+  number between turns.
+
+### Runtime and data
+
+- The web UI is single-user, localhost-only, and has no login. Do not expose it to an
+  untrusted network.
+- Web conversations are in memory, bounded to 25 sessions, and lost on restart.
+- There is no database, background worker, queue, streaming, or cancellation.
+- Run logs contain full abstracts and excerpts. Review them before sharing.
+- `.env` is gitignored and must never be committed.
+- There is no CI, linter, type checker, or license decision yet.
+
+### Evaluation
+
+- The sets are small: 18 development questions and 8 held-out questions. Treat changes
+  as directional, not statistically meaningful.
+- Generated queries vary between runs, so pooled recall is not a controlled comparison.
+  Use recall@k, MRR, and nDCG, and hold queries fixed for ranking diagnostics.
+- Expected IDs are a sample of relevant papers, not exhaustive qrels. Recall is a lower
+  bound; `--judge` precision is topical and abstract-only.
+- The latest generated-query dev run predates duplicate promotion, and held-out has not
+  been rerun since the 2026-12-06 ranking changes. Do not claim held-out improvement.
+- The `--answers` coverage and support baselines are from 2026-12-01 and predate the
+  current generated-query default.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `GROQ_API_KEY` or `GROQ_MODEL` missing | Fill both values in `.env`, then restart the CLI or web server |
+| arXiv returns HTTP 403 | This is an IP-level robot block, not a rate limit. Wait or switch networks; do not scrape alternate endpoints or rotate user agents |
+| arXiv returns HTTP 429 or a run pauses for a long time | The client is retrying with backoff. Raise `--delay`; 15 seconds completed runs when 5 hit 429. Check `Searching arXiv for:` lines before assuming a stall |
+| `--full-text` is slow or fails | It downloads PDFs and the MiniLM model. If embeddings are unavailable, ranking falls back to BM25; scanned PDFs have no text |
+| No papers found for a phrase | Plain search is exact-phrase. Use `ti:` or `au:` for a known paper, or broaden the wording |
+| The browser cannot connect | Start `python -m researchos.web`; check the host/port. The server binds to localhost by default and sessions are lost on restart |
+| A run stops on Groq's daily token limit | The free tier can run out mid-set. Wait for the reset and rerun; failed questions are excluded from means, not scored as zero |
+| A saved session returns 404 | The server restarted or evicted the oldest session. Start a new conversation |
 
 ## Documentation
 
-All project documentation is in [`docs/`](docs/):
+All project documentation lives in [`docs/`](docs/), with agent rules in
+[`AGENTS.md`](AGENTS.md).
 
-- [`AGENTS.md`](AGENTS.md) — rules and workflow for coding agents
-- [`docs/context.md`](docs/context.md) — stable project overview
-- [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) — what works right now
-- [`docs/HANDOFF.md`](docs/HANDOFF.md) — latest session state and next steps
+**Start here**
+
+- [`docs/context.md`](docs/context.md) — stable project overview and objectives
+- [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) — what works right now, with verified evidence
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) — latest session state and exact next steps
+
+**Reference**
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — layers, modules, and design boundaries
+- [`docs/DATA_FLOW.md`](docs/DATA_FLOW.md) — how searches, answers, citations, and logs move
+- [`docs/API_SPEC.md`](docs/API_SPEC.md) — CLI, web routes, payloads, errors, and exit codes
+- [`docs/TESTING.md`](docs/TESTING.md) — test inventory and strategy
+- [`docs/EVALUATION.md`](docs/EVALUATION.md) — metrics, verbatim queries, and every recorded run
+- [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) — known bugs and risks
+- [`docs/SECURITY.md`](docs/SECURITY.md) — threat model, secrets, and localhost guidance
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — local installation and operation
+
+**Planning and history**
+
 - [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — phased roadmap
 - [`docs/TODO.md`](docs/TODO.md) — outstanding work and technical debt
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — significant changes over time
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DATA_FLOW.md`](docs/DATA_FLOW.md), [`docs/API_SPEC.md`](docs/API_SPEC.md), [`docs/TESTING.md`](docs/TESTING.md), [`docs/EVALUATION.md`](docs/EVALUATION.md), and [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) — deep reference
-
-## Running tests
-
-    python -m pytest
+- [`docs/DECISIONS/`](docs/DECISIONS/) — architecture decision records
 
 ## License
 
